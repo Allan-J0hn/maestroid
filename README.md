@@ -97,6 +97,7 @@ cp tools.env.example tools.env
 - CLI entrypoint: `maestroid`
 - Deterministic workflow engine: `src/maestroid/workflow_engine.py`
 - Skill registry and stubs: `src/maestroid/registry.py`, `src/maestroid/skills/*`
+- Declarative rule pack v1: `rules/rule-pack-v1.json`
 - Output artifacts:
   - `findings.json`
   - `report.md`
@@ -121,6 +122,12 @@ cp tools.env.example tools.env
   ```bash
   maestroid /path/to/app.apk --output-dir ./out --enable-dataflow
   ```
+
+Run core test suite:
+
+```bash
+PYTHONPATH=src pytest -q tests/test_determinism.py tests/test_rule_pack_v1.py
+```
 
 ## Determinism & Safety Guarantees
 

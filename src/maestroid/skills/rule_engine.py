@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -12,58 +13,10 @@ class RuleEngineSkill(Skill):
     meta = SkillMeta(name="rule-engine")
 
     def run(self, context) -> SkillResult:
-        rules = [
-            {
-                "rule_id": "MST-WEBVIEW-001",
-                "title": "WebView JavaScript enabled",
-                "pattern": re.compile(r"setJavaScriptEnabled\s*\(\s*true\s*\)"),
-                "category": "webview",
-                "severity": "medium",
-                "confidence": 0.85,
-                "owasp": {"masvs": ["MASVS-PLATFORM"], "maswe": ["MASWE-0030"], "mobile_top10": ["M1"], "cwe": ["CWE-79"]},
-                "remediation": "Disable JavaScript unless strictly required and constrain content sources.",
-            },
-            {
-                "rule_id": "MST-WEBVIEW-002",
-                "title": "addJavascriptInterface usage",
-                "pattern": re.compile(r"addJavascriptInterface\s*\("),
-                "category": "webview",
-                "severity": "high",
-                "confidence": 0.9,
-                "owasp": {"masvs": ["MASVS-PLATFORM"], "maswe": ["MASWE-0031"], "mobile_top10": ["M1"], "cwe": ["CWE-749"]},
-                "remediation": "Avoid exposing Java interfaces to untrusted WebView content.",
-            },
-            {
-                "rule_id": "MST-CRYPTO-001",
-                "title": "Weak cryptographic algorithm usage",
-                "pattern": re.compile(r"MessageDigest\.getInstance\s*\(\s*\"(MD5|SHA-1)\"\s*\)"),
-                "category": "crypto",
-                "severity": "high",
-                "confidence": 0.92,
-                "owasp": {"masvs": ["MASVS-CRYPTO"], "maswe": ["MASWE-0013"], "mobile_top10": ["M5"], "cwe": ["CWE-327"]},
-                "remediation": "Use SHA-256 or stronger approved algorithms.",
-            },
-            {
-                "rule_id": "MST-RANDOM-001",
-                "title": "Potential weak random number usage",
-                "pattern": re.compile(r"new\s+Random\s*\("),
-                "category": "crypto",
-                "severity": "medium",
-                "confidence": 0.72,
-                "owasp": {"masvs": ["MASVS-CRYPTO"], "maswe": ["MASWE-0011"], "mobile_top10": ["M5"], "cwe": ["CWE-338"]},
-                "remediation": "Use SecureRandom for security-sensitive values.",
-            },
-            {
-                "rule_id": "MST-FILE-001",
-                "title": "Insecure file mode usage",
-                "pattern": re.compile(r"MODE_WORLD_(READABLE|WRITABLE)"),
-                "category": "storage",
-                "severity": "high",
-                "confidence": 0.88,
-                "owasp": {"masvs": ["MASVS-STORAGE"], "maswe": ["MASWE-0007"], "mobile_top10": ["M2"], "cwe": ["CWE-732"]},
-                "remediation": "Use app-private storage and scoped permissions.",
-            },
-        ]
+        loaded_pack = self._load_rule_pack()
+        rules = loaded_pack["compiled_rules"]
+        rules_by_id = loaded_pack["rules_by_id"]
+        ruleset_name = f"{loaded_pack['pack_id']}@{loaded_pack['version']}"
 
         findings = []
         source_root = Path(context.payloads.get("decompile-analysis", {}).get("source_root", ""))
@@ -79,6 +32,8 @@ class RuleEngineSkill(Skill):
             lines = source_file.read_text(encoding="utf-8", errors="ignore").splitlines()
             for line_index, line in enumerate(lines, start=1):
                 for rule in rules:
+                    if rule.get("scope") != "code":
+                        continue
                     if not rule["pattern"].search(line):
                         continue
                     findings.append(
@@ -92,7 +47,7 @@ class RuleEngineSkill(Skill):
                         )
                     )
 
-        findings.extend(self._manifest_findings(context))
+        findings.extend(self._manifest_findings(context, rules_by_id))
 
         deduped = []
         seen = set()
@@ -105,31 +60,54 @@ class RuleEngineSkill(Skill):
 
         payload = {
             "findings": deduped,
-            "ruleset": "baseline-mobile-static-v2",
+            "ruleset": ruleset_name,
         }
         return SkillResult(
             status="success" if source_files else "partial",
             structured_payload=payload,
-            meta=self._meta("rule-engine-regex-v1"),
+            meta=self._meta("rule-engine-pack-v1"),
         )
 
-    def _manifest_findings(self, context) -> list[dict]:
+    def _load_rule_pack(self) -> dict:
+        repo_root = Path(__file__).resolve().parents[3]
+        pack_path = repo_root / "rules" / "rule-pack-v1.json"
+        pack = json.loads(pack_path.read_text(encoding="utf-8"))
+        raw_rules = pack.get("rules", [])
+        compiled_rules = []
+        rules_by_id = {}
+
+        for raw_rule in raw_rules:
+            rule = dict(raw_rule)
+            scope = rule.get("scope", "code")
+            if scope == "code":
+                flags = 0
+                for flag_name in rule.get("flags", []):
+                    if flag_name == "IGNORECASE":
+                        flags |= re.IGNORECASE
+                rule["pattern"] = re.compile(rule["pattern"], flags)
+            compiled_rules.append(rule)
+            rules_by_id[rule["rule_id"]] = rule
+
+        return {
+            "pack_id": pack.get("pack_id", "rule-pack"),
+            "version": pack.get("version", "unknown"),
+            "compiled_rules": compiled_rules,
+            "rules_by_id": rules_by_id,
+        }
+
+    def _manifest_findings(self, context, rules_by_id: dict[str, dict]) -> list[dict]:
         findings = []
         manifest = context.payloads.get("manifest-analysis", {})
         cleartext = manifest.get("cleartext_traffic_permitted")
+        cleartext_rule = rules_by_id.get("MST-NET-001")
+        export_rule = rules_by_id.get("MST-EXPORT-001")
         if cleartext is True:
+            if cleartext_rule is None:
+                return findings
             findings.append(
                 self._build_finding(
                     context=context,
-                    rule={
-                        "rule_id": "MST-NET-001",
-                        "title": "Cleartext traffic permitted",
-                        "category": "network-security",
-                        "severity": "medium",
-                        "confidence": 0.9,
-                        "owasp": {"masvs": ["MASVS-NETWORK"], "maswe": ["MASWE-0050"], "mobile_top10": ["M5"], "cwe": ["CWE-319"]},
-                        "remediation": "Disable cleartext traffic and use TLS for all endpoints.",
-                    },
+                    rule=cleartext_rule,
                     file_path="AndroidManifest.xml",
                     class_name="Application",
                     line_number=1,
@@ -139,18 +117,12 @@ class RuleEngineSkill(Skill):
 
         for component in manifest.get("exported_components", []):
             if component.get("exported") and not component.get("permission"):
+                if export_rule is None:
+                    continue
                 findings.append(
                     self._build_finding(
                         context=context,
-                        rule={
-                            "rule_id": "MST-EXPORT-001",
-                            "title": "Exported component without permission",
-                            "category": "component-exposure",
-                            "severity": "high",
-                            "confidence": 0.86,
-                            "owasp": {"masvs": ["MASVS-PLATFORM"], "maswe": ["MASWE-0064"], "mobile_top10": ["M1"], "cwe": ["CWE-926"]},
-                            "remediation": "Set explicit permission or disable export unless required.",
-                        },
+                        rule=export_rule,
                         file_path="AndroidManifest.xml",
                         class_name=component.get("name", "unknown"),
                         line_number=1,
