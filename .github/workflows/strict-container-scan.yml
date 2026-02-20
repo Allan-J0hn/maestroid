@@ -20,13 +20,24 @@ jobs:
         run: |
           echo "JADX_1_5_0_SHA256 is not configured; strict container scan is skipped."
 
+      - name: Normalize JADX checksum secret
+        if: ${{ env.JADX_SHA256 != '' }}
+        run: |
+          set -euo pipefail
+          normalized="$(printf '%s' "$JADX_SHA256" | tr -d '\r' | grep -Eo '[A-Fa-f0-9]{64}' | head -n1 | tr 'A-F' 'a-f')"
+          if [[ -z "$normalized" ]]; then
+            echo "Failed to parse a 64-char hex checksum from JADX_1_5_0_SHA256 secret"
+            exit 1
+          fi
+          echo "NORMALIZED_JADX_SHA256=$normalized" >> "$GITHUB_ENV"
+
       - name: Build strict runtime image
         if: ${{ env.JADX_SHA256 != '' }}
         run: |
           docker build \
             -f docker/strict-runtime.Dockerfile \
             --build-arg JADX_VERSION=1.5.0 \
-            --build-arg JADX_SHA256=${JADX_SHA256} \
+            --build-arg JADX_SHA256=${NORMALIZED_JADX_SHA256} \
             -t "$IMAGE_NAME" .
 
       - name: Verify locked toolchain in container

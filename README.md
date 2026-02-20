@@ -84,6 +84,9 @@ docker run --rm -v "$PWD:/workspace" -w /workspace \
 ```
 
 Set `JADX_1_5_0_SHA256` as a GitHub repository secret for CI image builds.
+Accepted formats:
+- raw 64-char SHA256 hex, or
+- full checksum line containing the 64-char hash (workflow normalizes automatically).
 
 Copy local tool env template:
 
