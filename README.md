@@ -48,6 +48,13 @@ This repository now includes a **Phase 1 runnable scaffold** with deterministic 
 - Package check: `python scripts/validate_skill_packages.py`
 - CI check: `.github/workflows/validate-openclaw-contracts.yml`
 
+Run deterministic replay test:
+
+```bash
+python -m pip install -e ".[dev]"
+pytest -q tests/test_determinism.py
+```
+
 ## Strict Reproducible Runtime
 
 - Pinned runtime image: [docker/strict-runtime.Dockerfile](docker/strict-runtime.Dockerfile)
