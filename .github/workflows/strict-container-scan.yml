@@ -24,9 +24,14 @@ jobs:
         if: ${{ env.JADX_SHA256 != '' }}
         run: |
           set -euo pipefail
-          normalized="$(printf '%s' "$JADX_SHA256" | tr -d '\r' | grep -Eo '[A-Fa-f0-9]{64}' | head -n1 | tr 'A-F' 'a-f')"
-          if [[ -z "$normalized" ]]; then
+          raw="${JADX_SHA256:-}"
+          compact="$(printf '%s' "$raw" | tr -d '\r\n')"
+          echo "JADX checksum secret length: ${#compact}"
+          if [[ "$compact" =~ ([A-Fa-f0-9]{64}) ]]; then
+            normalized="${BASH_REMATCH[1],,}"
+          else
             echo "Failed to parse a 64-char hex checksum from JADX_1_5_0_SHA256 secret"
+            echo "Store either the raw 64-char SHA256 hex or a full checksum line containing it"
             exit 1
           fi
           echo "NORMALIZED_JADX_SHA256=$normalized" >> "$GITHUB_ENV"
