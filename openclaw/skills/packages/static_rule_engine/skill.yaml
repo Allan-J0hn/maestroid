@@ -1,0 +1,4 @@
+id: static_rule_engine
+version: 1.0.0
+deterministic: true
+entrypoint: skill.py

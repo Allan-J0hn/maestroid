@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/skills/apk_metadata_extract.output.json",
+  "type": "object",
+  "required": ["status", "output_artifact_refs", "payload", "tool_invocations", "skill_version", "skill_hash", "deterministic"],
+  "properties": {
+    "status": { "$ref": "_common.schema.json#/$defs/status" },
+    "output_artifact_refs": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/artifact_ref" } },
+    "payload": {
+      "type": "object",
+      "required": ["package_name", "version_name", "version_code", "min_sdk", "target_sdk", "debuggable", "allow_backup", "signing"],
+      "properties": {
+        "package_name": { "type": "string" },
+        "version_name": { "type": "string" },
+        "version_code": { "type": ["string", "integer"] },
+        "min_sdk": { "type": "integer" },
+        "target_sdk": { "type": "integer" },
+        "debuggable": { "type": ["boolean", "null"] },
+        "allow_backup": { "type": ["boolean", "null"] },
+        "signing": {
+          "type": "object",
+          "required": ["cert_subject", "cert_issuer", "cert_sha256"],
+          "properties": {
+            "cert_subject": { "type": "string" },
+            "cert_issuer": { "type": "string" },
+            "cert_sha256": { "$ref": "_common.schema.json#/$defs/sha256" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "tool_invocations": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/tool_invocation" } },
+    "skill_version": { "type": "string" },
+    "skill_hash": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "deterministic": { "type": "boolean", "const": true }
+  },
+  "additionalProperties": false
+}

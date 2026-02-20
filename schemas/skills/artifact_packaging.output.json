@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/skills/artifact_packaging.output.json",
+  "type": "object",
+  "required": ["status", "output_artifact_refs", "payload", "tool_invocations", "skill_version", "skill_hash", "deterministic"],
+  "properties": {
+    "status": { "$ref": "_common.schema.json#/$defs/status" },
+    "output_artifact_refs": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/artifact_ref" } },
+    "payload": {
+      "type": "object",
+      "required": ["findings_json_ref", "report_md_ref", "run_manifest_ref"],
+      "properties": {
+        "findings_json_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" },
+        "report_md_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" },
+        "run_manifest_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" },
+        "disclosure_bundle_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" }
+      },
+      "additionalProperties": false
+    },
+    "tool_invocations": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/tool_invocation" } },
+    "skill_version": { "type": "string" },
+    "skill_hash": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "deterministic": { "type": "boolean", "const": true }
+  },
+  "additionalProperties": false
+}

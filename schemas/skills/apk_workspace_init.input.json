@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/skills/apk_workspace_init.input.json",
+  "type": "object",
+  "required": ["run_id", "apk_path"],
+  "properties": {
+    "run_id": { "$ref": "_common.schema.json#/$defs/run_id" },
+    "apk_path": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,22 @@
+{
+  "apk_sha256": "f1243ba1209f5096e890473d3900a190eaebbcbba5d603d988a3cb514f4ca027",
+  "artifacts": {
+    "findings": {
+      "artifact_id": "artifact:findings.json:43df6692bd9a",
+      "digest": "43df6692bd9a0f664b5ba5f6ff60d4bb42ac3a06bde11c0e9cb0f8c0fb1cd2a2",
+      "name": "findings.json",
+      "path": "out/findings.json"
+    },
+    "report": {
+      "artifact_id": "artifact:report.md:22fe56853c0b",
+      "digest": "22fe56853c0badb70a3d7ffd9e092b5b2faf9ee312dacba72b2767409233ca3b",
+      "name": "report.md",
+      "path": "out/report.md"
+    }
+  },
+  "created_at": "2026-02-20T02:59:11.020466+00:00",
+  "network_allowed": false,
+  "run_id": "run-56d546eb-7b51-4451-a216-47ce1ca4e6af",
+  "terminal_state": "completed_review_required",
+  "workspace_ephemeral": true
+}

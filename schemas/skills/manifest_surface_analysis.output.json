@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/skills/manifest_surface_analysis.output.json",
+  "type": "object",
+  "required": ["status", "output_artifact_refs", "payload", "tool_invocations", "skill_version", "skill_hash", "deterministic"],
+  "properties": {
+    "status": { "$ref": "_common.schema.json#/$defs/status" },
+    "output_artifact_refs": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/artifact_ref" } },
+    "payload": {
+      "type": "object",
+      "required": ["exported_components", "intent_filters", "deep_links", "custom_permissions", "provider_authorities", "queries_visibility"],
+      "properties": {
+        "exported_components": { "type": "array", "items": { "type": "object" } },
+        "intent_filters": { "type": "array", "items": { "type": "object" } },
+        "deep_links": { "type": "array", "items": { "type": "object" } },
+        "custom_permissions": { "type": "array", "items": { "type": "object" } },
+        "provider_authorities": { "type": "array", "items": { "type": "string" } },
+        "file_provider": { "type": ["object", "null"] },
+        "queries_visibility": { "type": "array", "items": { "type": "object" } },
+        "cleartext_traffic_permitted": { "type": ["boolean", "null"] },
+        "network_security_config": { "type": ["object", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "tool_invocations": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/tool_invocation" } },
+    "skill_version": { "type": "string" },
+    "skill_hash": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "deterministic": { "type": "boolean", "const": true }
+  },
+  "additionalProperties": false
+}

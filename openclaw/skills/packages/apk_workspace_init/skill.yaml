@@ -1,0 +1,4 @@
+id: apk_workspace_init
+version: 1.0.0
+deterministic: true
+entrypoint: skill.py

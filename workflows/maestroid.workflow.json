@@ -1,0 +1,135 @@
+{
+  "name": "maestroid-static-analysis",
+  "version": "1.0.0",
+  "deterministic": true,
+  "entry_state": "validate_input",
+  "terminal_states": [
+    "completed_review_required",
+    "failed",
+    "blocked_policy_violation"
+  ],
+  "states": [
+    {
+      "id": "validate_input",
+      "type": "task",
+      "skill": "apk-unpack",
+      "on_success": "create_workspace",
+      "on_failure": "failed"
+    },
+    {
+      "id": "create_workspace",
+      "type": "task",
+      "skill": "workspace-init",
+      "on_success": "manifest_analysis",
+      "on_failure": "failed"
+    },
+    {
+      "id": "manifest_analysis",
+      "type": "task",
+      "skill": "manifest-analysis",
+      "on_success": "decompile_analysis",
+      "on_failure": "failed"
+    },
+    {
+      "id": "decompile_analysis",
+      "type": "task",
+      "skill": "decompile-analysis",
+      "on_success": "parallel_static_modules",
+      "on_failure": "failed"
+    },
+    {
+      "id": "parallel_static_modules",
+      "type": "parallel",
+      "branches": [
+        {
+          "id": "secrets_scan",
+          "skill": "secrets-scan"
+        },
+        {
+          "id": "rule_engine",
+          "skill": "rule-engine"
+        }
+      ],
+      "join": "optional_dataflow_gate",
+      "on_failure": "failed"
+    },
+    {
+      "id": "optional_dataflow_gate",
+      "type": "decision",
+      "condition": "config.enable_dataflow == true",
+      "true_state": "dataflow_analysis",
+      "false_state": "aggregate_findings"
+    },
+    {
+      "id": "dataflow_analysis",
+      "type": "task",
+      "skill": "dataflow-analysis",
+      "on_success": "aggregate_findings",
+      "on_failure": "aggregate_findings"
+    },
+    {
+      "id": "aggregate_findings",
+      "type": "task",
+      "skill": "findings-normalizer",
+      "on_success": "risk_scorer",
+      "on_failure": "failed"
+    },
+    {
+      "id": "risk_scorer",
+      "type": "task",
+      "skill": "risk-scorer",
+      "on_success": "llm_triage",
+      "on_failure": "failed"
+    },
+    {
+      "id": "llm_triage",
+      "type": "task",
+      "skill": "llm-triage",
+      "constraints": {
+        "allowed_operations": [
+          "deduplication",
+          "triage",
+          "confidence_refinement",
+          "risk_contextualization",
+          "remediation_guidance"
+        ],
+        "can_create_new_findings": false
+      },
+      "on_success": "report_generator",
+      "on_failure": "report_generator"
+    },
+    {
+      "id": "report_generator",
+      "type": "task",
+      "skill": "report-generator",
+      "on_success": "completed_review_required",
+      "on_failure": "failed"
+    },
+    {
+      "id": "completed_review_required",
+      "type": "terminal",
+      "status": "blocked_review_required"
+    },
+    {
+      "id": "blocked_policy_violation",
+      "type": "terminal",
+      "status": "failed_policy"
+    },
+    {
+      "id": "failed",
+      "type": "terminal",
+      "status": "failed"
+    }
+  ],
+  "failure_handling": {
+    "retry_policy": {
+      "max_attempts": 2,
+      "backoff_seconds": 1
+    },
+    "non_retryable_errors": [
+      "INPUT_INVALID",
+      "POLICY_VIOLATION",
+      "EVIDENCE_INCOMPLETE"
+    ]
+  }
+}

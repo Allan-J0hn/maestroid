@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/skills/apk_workspace_init.output.json",
+  "type": "object",
+  "required": ["status", "output_artifact_refs", "payload", "tool_invocations", "skill_version", "skill_hash", "deterministic"],
+  "properties": {
+    "status": { "$ref": "_common.schema.json#/$defs/status" },
+    "output_artifact_refs": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/artifact_ref" } },
+    "payload": {
+      "type": "object",
+      "required": ["workspace_root", "input_apk_ref", "apk_sha256"],
+      "properties": {
+        "workspace_root": { "$ref": "_common.schema.json#/$defs/workspace_root" },
+        "input_apk_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" },
+        "apk_sha256": { "$ref": "_common.schema.json#/$defs/sha256" }
+      },
+      "additionalProperties": false
+    },
+    "tool_invocations": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/tool_invocation" } },
+    "skill_version": { "type": "string" },
+    "skill_hash": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "deterministic": { "type": "boolean", "const": true }
+  },
+  "additionalProperties": false
+}

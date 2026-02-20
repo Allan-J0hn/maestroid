@@ -1,0 +1,86 @@
+profile: maestroid-multi-agent
+enabled: optional
+
+agents:
+  coordinator:
+    responsibilities:
+      - manage_workflow_transitions
+      - enforce_policies
+      - request_human_approval
+    tools_allowlist:
+      - workflow.transition
+      - policy.evaluate
+      - audit.emit
+    data_access:
+      read: ["/runs/{run_id}/artifacts/normalized/**", "/runs/{run_id}/output/run_manifest.json"]
+      deny: ["/runs/{run_id}/decompiled/**", "/runs/{run_id}/input.apk"]
+    shell_access: false
+    network: deny
+
+  runner:
+    responsibilities:
+      - execute_deterministic_tools
+      - emit_raw_artifacts
+    tools_allowlist:
+      - apk.aapt_dump
+      - apk.apksigner_info
+      - apk.manifest_parse
+      - reverse.jadx
+      - analysis.ast_rules
+      - analysis.secret_rules
+      - analysis.flowdroid
+    data_access:
+      read: ["/runs/{run_id}/**"]
+      write: ["/runs/{run_id}/artifacts/**", "/runs/{run_id}/decompiled/**"]
+    shell_access: false
+    network: deny
+
+  analyzer:
+    responsibilities:
+      - structured_reasoning_on_normalized_findings
+      - confidence_and_context_refinement
+    tools_allowlist:
+      - analysis.normalize
+      - analysis.mapping_table
+      - analysis.risk_model
+      - llm.structured_reasoning
+    data_access:
+      read: ["/runs/{run_id}/artifacts/**"]
+      write: ["/runs/{run_id}/artifacts/findings_triaged.json"]
+      deny: ["/runs/{run_id}/decompiled/**"]
+    shell_access: false
+    network: deny
+
+  reporter:
+    responsibilities:
+      - render_markdown
+      - render_sarif
+      - package_disclosure_bundle
+    tools_allowlist:
+      - report.render_markdown
+      - report.render_sarif
+      - artifact.bundle
+    data_access:
+      read: ["/runs/{run_id}/artifacts/findings_triaged.json"]
+      write: ["/runs/{run_id}/output/**"]
+    shell_access: false
+    network: deny
+
+routing_rules:
+  - from: coordinator
+    to: runner
+    payload: typed_skill_request_only
+  - from: runner
+    to: analyzer
+    payload: structured_artifacts_only
+  - from: analyzer
+    to: reporter
+    payload: findings_json_only
+  - from: reporter
+    to: coordinator
+    payload: artifact_manifest_only
+
+context_isolation:
+  shared_memory: disabled
+  cross_agent_fs_mounts: disabled
+  transfer_format: signed_json_envelopes

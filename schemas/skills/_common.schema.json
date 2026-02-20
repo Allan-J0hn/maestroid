@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/skills/_common.schema.json",
+  "title": "Maestroid OpenClaw Skill Common Definitions",
+  "$defs": {
+    "run_id": {
+      "type": "string",
+      "minLength": 8
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "workspace_root": {
+      "type": "string",
+      "pattern": "^/runs/[^\\s]+$"
+    },
+    "artifact_ref": {
+      "type": "string",
+      "minLength": 3
+    },
+    "status": {
+      "type": "string",
+      "enum": ["success", "partial", "failed"]
+    },
+    "tool_invocation": {
+      "type": "object",
+      "required": ["tool", "version", "args_hash", "status"],
+      "properties": {
+        "tool": { "type": "string" },
+        "version": { "type": "string" },
+        "args_hash": { "$ref": "#/$defs/sha256" },
+        "status": {
+          "type": "string",
+          "enum": ["success", "failed", "timeout", "skipped"]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

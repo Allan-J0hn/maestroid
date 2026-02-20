@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/skills/jadx_decompile.output.json",
+  "type": "object",
+  "required": ["status", "output_artifact_refs", "payload", "tool_invocations", "skill_version", "skill_hash", "deterministic"],
+  "properties": {
+    "status": { "$ref": "_common.schema.json#/$defs/status" },
+    "output_artifact_refs": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/artifact_ref" } },
+    "payload": {
+      "type": "object",
+      "required": ["decompile_index_ref", "source_root", "classes_index"],
+      "properties": {
+        "decompile_index_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" },
+        "source_root": { "type": "string" },
+        "classes_index": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["class_name", "file_path"],
+            "properties": {
+              "class_name": { "type": "string" },
+              "file_path": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "tool_invocations": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/tool_invocation" } },
+    "skill_version": { "type": "string" },
+    "skill_hash": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "deterministic": { "type": "boolean", "const": true }
+  },
+  "additionalProperties": false
+}

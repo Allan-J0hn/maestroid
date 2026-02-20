@@ -1,0 +1,181 @@
+registry_version: 1
+source: vendored
+dynamic_installation: false
+verification:
+  require_signature: true
+  require_sha256: true
+  on_mismatch: fail_closed
+
+skills:
+  - id: apk_workspace_init
+    version: 1.0.0
+    entrypoint: skills/apk_workspace_init.py
+    input_schema: schemas/skills/apk_workspace_init.input.json
+    output_schema: schemas/skills/apk_workspace_init.output.json
+    deterministic: true
+    tools_allowlist: [fs.create_workspace, fs.hash]
+    file_access:
+      read: ["{input.apk_path}"]
+      write: ["/runs/{run_id}/**"]
+    network: deny
+    write_outside_workspace: false
+
+  - id: apk_metadata_extract
+    version: 1.0.0
+    entrypoint: skills/apk_metadata_extract.py
+    input_schema: schemas/skills/apk_metadata_extract.input.json
+    output_schema: schemas/skills/apk_metadata_extract.output.json
+    deterministic: true
+    tools_allowlist: [apk.aapt_dump, apk.apksigner_info, fs.hash]
+    file_access:
+      read: ["/runs/{run_id}/input.apk"]
+      write: ["/runs/{run_id}/artifacts/apk_metadata.json"]
+    network: deny
+    write_outside_workspace: false
+
+  - id: manifest_surface_analysis
+    version: 1.0.0
+    entrypoint: skills/manifest_surface_analysis.py
+    input_schema: schemas/skills/manifest_surface_analysis.input.json
+    output_schema: schemas/skills/manifest_surface_analysis.output.json
+    deterministic: true
+    tools_allowlist: [apk.manifest_parse]
+    file_access:
+      read: ["/runs/{run_id}/input.apk"]
+      write: ["/runs/{run_id}/artifacts/attack_surface.json"]
+    network: deny
+    write_outside_workspace: false
+
+  - id: jadx_decompile
+    version: 1.0.0
+    entrypoint: skills/jadx_decompile.py
+    input_schema: schemas/skills/jadx_decompile.input.json
+    output_schema: schemas/skills/jadx_decompile.output.json
+    deterministic: true
+    tools_allowlist: [reverse.jadx]
+    file_access:
+      read: ["/runs/{run_id}/input.apk"]
+      write: ["/runs/{run_id}/decompiled/**", "/runs/{run_id}/artifacts/decompile_index.json"]
+    network: deny
+    write_outside_workspace: false
+
+  - id: static_rule_engine
+    version: 1.0.0
+    entrypoint: skills/static_rule_engine.py
+    input_schema: schemas/skills/static_rule_engine.input.json
+    output_schema: schemas/skills/static_rule_engine.output.json
+    deterministic: true
+    tools_allowlist: [analysis.ast_rules]
+    file_access:
+      read: ["/runs/{run_id}/decompiled/**", "/runs/{run_id}/artifacts/attack_surface.json"]
+      write: ["/runs/{run_id}/artifacts/rule_findings.json"]
+    network: deny
+    write_outside_workspace: false
+
+  - id: dataflow_analysis
+    version: 1.0.0
+    entrypoint: skills/dataflow_analysis.py
+    input_schema: schemas/skills/dataflow_analysis.input.json
+    output_schema: schemas/skills/dataflow_analysis.output.json
+    deterministic: true
+    tools_allowlist: [analysis.flowdroid]
+    file_access:
+      read: ["/runs/{run_id}/input.apk", "/runs/{run_id}/decompiled/**"]
+      write: ["/runs/{run_id}/artifacts/dataflow_findings.json"]
+    network: deny
+    write_outside_workspace: false
+
+  - id: secrets_detection
+    version: 1.0.0
+    entrypoint: skills/secrets_detection.py
+    input_schema: schemas/skills/secrets_detection.input.json
+    output_schema: schemas/skills/secrets_detection.output.json
+    deterministic: true
+    tools_allowlist: [analysis.string_extract, analysis.secret_rules]
+    file_access:
+      read: ["/runs/{run_id}/decompiled/**"]
+      write: ["/runs/{run_id}/artifacts/secrets_findings.json"]
+    network: deny
+    write_outside_workspace: false
+
+  - id: findings_aggregation
+    version: 1.0.0
+    entrypoint: skills/findings_aggregation.py
+    input_schema: schemas/skills/findings_aggregation.input.json
+    output_schema: schemas/skills/findings_aggregation.output.json
+    deterministic: true
+    tools_allowlist: [analysis.normalize]
+    file_access:
+      read: ["/runs/{run_id}/artifacts/*findings*.json", "/runs/{run_id}/artifacts/attack_surface.json"]
+      write: ["/runs/{run_id}/artifacts/findings_aggregated.json"]
+    network: deny
+    write_outside_workspace: false
+
+  - id: owasp_mapping
+    version: 1.0.0
+    entrypoint: skills/owasp_mapping.py
+    input_schema: schemas/skills/owasp_mapping.input.json
+    output_schema: schemas/skills/owasp_mapping.output.json
+    deterministic: true
+    tools_allowlist: [analysis.mapping_table]
+    file_access:
+      read: ["/runs/{run_id}/artifacts/findings_aggregated.json", "mappings/owasp/**"]
+      write: ["/runs/{run_id}/artifacts/findings_mapped.json"]
+    network: deny
+    write_outside_workspace: false
+
+  - id: risk_scoring
+    version: 1.0.0
+    entrypoint: skills/risk_scoring.py
+    input_schema: schemas/skills/risk_scoring.input.json
+    output_schema: schemas/skills/risk_scoring.output.json
+    deterministic: true
+    tools_allowlist: [analysis.risk_model]
+    file_access:
+      read: ["/runs/{run_id}/artifacts/findings_mapped.json", "models/risk/**"]
+      write: ["/runs/{run_id}/artifacts/findings_scored.json"]
+    network: deny
+    write_outside_workspace: false
+
+  - id: bounded_llm_triage
+    version: 1.0.0
+    entrypoint: skills/bounded_llm_triage.py
+    input_schema: schemas/skills/bounded_llm_triage.input.json
+    output_schema: schemas/skills/bounded_llm_triage.output.json
+    deterministic: false
+    tools_allowlist: [llm.structured_reasoning]
+    file_access:
+      read: ["/runs/{run_id}/artifacts/findings_scored.json"]
+      write: ["/runs/{run_id}/artifacts/findings_triaged.json"]
+    network: deny
+    write_outside_workspace: false
+    constraints:
+      input_mode: structured_json_only
+      allowed_operations: [deduplication, confidence_refinement, owasp_context, remediation_guidance]
+      create_new_findings: false
+
+  - id: report_generation
+    version: 1.0.0
+    entrypoint: skills/report_generation.py
+    input_schema: schemas/skills/report_generation.input.json
+    output_schema: schemas/skills/report_generation.output.json
+    deterministic: true
+    tools_allowlist: [report.render_markdown, report.render_sarif]
+    file_access:
+      read: ["/runs/{run_id}/artifacts/findings_triaged.json"]
+      write: ["/runs/{run_id}/artifacts/report.md", "/runs/{run_id}/artifacts/findings.sarif"]
+    network: deny
+    write_outside_workspace: false
+
+  - id: artifact_packaging
+    version: 1.0.0
+    entrypoint: skills/artifact_packaging.py
+    input_schema: schemas/skills/artifact_packaging.input.json
+    output_schema: schemas/skills/artifact_packaging.output.json
+    deterministic: true
+    tools_allowlist: [artifact.bundle, fs.hash]
+    file_access:
+      read: ["/runs/{run_id}/artifacts/**"]
+      write: ["/runs/{run_id}/output/findings.json", "/runs/{run_id}/output/report.md", "/runs/{run_id}/output/run_manifest.json"]
+    network: deny
+    write_outside_workspace: false

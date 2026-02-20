@@ -1,0 +1,120 @@
+{
+  "apk_sha256": "f1243ba1209f5096e890473d3900a190eaebbcbba5d603d988a3cb514f4ca027",
+  "artifacts": {
+    "findings": {
+      "artifact_id": "artifact:findings.json:c3c1e60cc07c",
+      "digest": "c3c1e60cc07c0691b1191455cdb13f76df287790c0c0ac34c0690e46a1937325",
+      "name": "findings.json",
+      "path": "out-strict-off/findings.json"
+    },
+    "report": {
+      "artifact_id": "artifact:report.md:98ee183a0f85",
+      "digest": "98ee183a0f852be894a13dd909d6d31dc49dd3bc16f3589def818b855ef87098",
+      "name": "report.md",
+      "path": "out-strict-off/report.md"
+    }
+  },
+  "created_at": "2026-02-20T03:35:31.835065+00:00",
+  "network_allowed": false,
+  "run_id": "run-9d8fb493-251b-401c-b7bd-f9d7b64c32ca",
+  "strict_tools": false,
+  "terminal_state": "completed_review_required",
+  "tooling": {
+    "aapt": {
+      "binary": "/usr/bin/aapt",
+      "commands": {
+        "badging": [
+          "dump",
+          "badging",
+          "<apk>"
+        ],
+        "xmltree": [
+          "dump",
+          "xmltree",
+          "<apk>",
+          "AndroidManifest.xml"
+        ]
+      },
+      "version": "Android Asset Packaging Tool, v0.2-debian"
+    },
+    "apksigner": {
+      "binary": "/usr/bin/apksigner",
+      "commands": {
+        "verify": [
+          "verify",
+          "--print-certs",
+          "<apk>"
+        ]
+      },
+      "version": "0.9"
+    },
+    "jadx": {
+      "binary": "/home/allan/Software/jadx/build/jadx/bin/jadx",
+      "commands": {
+        "decompile": [
+          "--show-bad-code",
+          "--no-imports",
+          "--deobf",
+          "-d",
+          "<out_dir>",
+          "<apk>"
+        ]
+      },
+      "version": "dev"
+    },
+    "skill_payloads": {
+      "apk-unpack": {
+        "aapt": {
+          "binary": "/usr/bin/aapt",
+          "command": [
+            "/usr/bin/aapt",
+            "dump",
+            "badging",
+            "sample.apk"
+          ],
+          "executed": false
+        },
+        "apksigner": {
+          "binary": "/usr/bin/apksigner",
+          "command": [
+            "/usr/bin/apksigner",
+            "verify",
+            "--print-certs",
+            "sample.apk"
+          ],
+          "executed": false
+        }
+      },
+      "decompile-analysis": {
+        "jadx": {
+          "binary": "/home/allan/Software/jadx/build/jadx/bin/jadx",
+          "command": [
+            "/home/allan/Software/jadx/build/jadx/bin/jadx",
+            "--show-bad-code",
+            "--no-imports",
+            "--deobf",
+            "-d",
+            "/tmp/maestroid-lzlo5iai/decompiled",
+            "sample.apk"
+          ],
+          "executed": true,
+          "version": "dev"
+        }
+      },
+      "manifest-analysis": {
+        "aapt": {
+          "binary": "/usr/bin/aapt",
+          "command": [
+            "/usr/bin/aapt",
+            "dump",
+            "xmltree",
+            "sample.apk",
+            "AndroidManifest.xml"
+          ],
+          "executed": false
+        }
+      }
+    }
+  },
+  "workspace_ephemeral": true
+}

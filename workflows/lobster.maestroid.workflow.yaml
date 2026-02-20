@@ -1,0 +1,187 @@
+name: maestroid-openclaw-static
+version: 2.0.0
+engine: lobster
+reproducible: true
+resumable: true
+entry: validate_input
+terminal_states:
+  - completed_review_required
+  - failed
+  - blocked_policy
+
+policies:
+  global:
+    network_default: deny
+    skill_installation: disabled
+    workspace_root_template: /runs/{run_id}
+    artifact_store: append_only
+    audit_required: true
+  retries:
+    retryable_errors: [TOOL_TIMEOUT, TRANSIENT_IO, TOOL_TEMP_FAIL]
+    max_attempts: 2
+    backoff_seconds: 2
+
+states:
+  - id: validate_input
+    type: task
+    skill: apk_workspace_init
+    on_success: apk_metadata_extract
+    on_failure: failed
+    failure_modes: [INPUT_INVALID, POLICY_VIOLATION]
+    checkpoint: write
+    persist: [run_manifest]
+    audit: [state_start, state_end, policy_hash]
+
+  - id: apk_metadata_extract
+    type: task
+    skill: apk_metadata_extract
+    on_success: manifest_surface_analysis
+    on_failure: failed
+    failure_modes: [TOOL_FAIL, EVIDENCE_INCOMPLETE]
+    retry: inherit
+    checkpoint: write
+    persist: [apk_metadata_json]
+    audit: [skill_invoke, tool_invoke, artifact_write]
+
+  - id: manifest_surface_analysis
+    type: task
+    skill: manifest_surface_analysis
+    on_success: jadx_decompile
+    on_failure: failed
+    failure_modes: [TOOL_FAIL, PARSE_FAIL]
+    retry: inherit
+    checkpoint: write
+    persist: [attack_surface_json]
+    audit: [skill_invoke, artifact_write]
+
+  - id: jadx_decompile
+    type: task
+    skill: jadx_decompile
+    on_success: static_parallel
+    on_failure: failed
+    failure_modes: [TOOL_FAIL, TOOL_TIMEOUT]
+    retry: inherit
+    checkpoint: write
+    persist: [decompile_index_json]
+    audit: [skill_invoke, tool_invoke, artifact_write]
+
+  - id: static_parallel
+    type: parallel
+    branches:
+      - id: static_rule_engine
+        skill: static_rule_engine
+      - id: secrets_detection
+        skill: secrets_detection
+    join: dataflow_gate
+    on_failure: failed
+    failure_modes: [TOOL_FAIL]
+    checkpoint: write
+    persist: [rule_findings_json, secrets_findings_json]
+    audit: [state_start, branch_statuses, state_end]
+
+  - id: dataflow_gate
+    type: decision
+    expression: run.config.enable_dataflow == true
+    on_true: dataflow_analysis
+    on_false: findings_aggregation
+    checkpoint: write
+    audit: [decision_evaluated]
+
+  - id: dataflow_analysis
+    type: task
+    skill: dataflow_analysis
+    on_success: findings_aggregation
+    on_failure: findings_aggregation
+    failure_modes: [TOOL_FAIL, TOOL_TIMEOUT]
+    retry: inherit
+    checkpoint: write
+    persist: [dataflow_findings_json]
+    audit: [skill_invoke, artifact_write]
+
+  - id: findings_aggregation
+    type: task
+    skill: findings_aggregation
+    on_success: owasp_mapping
+    on_failure: failed
+    failure_modes: [EVIDENCE_INCOMPLETE]
+    checkpoint: write
+    persist: [findings_aggregated_json]
+    audit: [skill_invoke, artifact_write]
+
+  - id: owasp_mapping
+    type: task
+    skill: owasp_mapping
+    on_success: risk_scoring
+    on_failure: failed
+    failure_modes: [MAPPING_DATA_MISSING]
+    checkpoint: write
+    persist: [findings_mapped_json]
+    audit: [skill_invoke, mapping_version]
+
+  - id: risk_scoring
+    type: task
+    skill: risk_scoring
+    on_success: bounded_llm_triage
+    on_failure: failed
+    failure_modes: [SCORING_CONFIG_INVALID]
+    checkpoint: write
+    persist: [findings_scored_json]
+    audit: [skill_invoke, scoring_model_version]
+
+  - id: bounded_llm_triage
+    type: task
+    skill: bounded_llm_triage
+    on_success: report_generation
+    on_failure: report_generation
+    constraints:
+      input_format: normalized_json_only
+      allowed_ops: [deduplication, confidence_refinement, owasp_context, remediation_guidance]
+      can_create_findings: false
+      can_execute_tools: false
+    failure_modes: [LLM_POLICY_BREACH, OUTPUT_SCHEMA_INVALID]
+    checkpoint: write
+    persist: [findings_triaged_json]
+    audit: [skill_invoke, llm_policy_enforced, output_validated]
+
+  - id: report_generation
+    type: task
+    skill: report_generation
+    on_success: artifact_packaging
+    on_failure: failed
+    failure_modes: [TEMPLATE_ERROR]
+    checkpoint: write
+    persist: [report_md, sarif_optional]
+    audit: [skill_invoke, artifact_write]
+
+  - id: artifact_packaging
+    type: task
+    skill: artifact_packaging
+    on_success: approval_gate
+    on_failure: failed
+    failure_modes: [PACKAGE_FAIL]
+    checkpoint: write
+    persist: [findings_json, report_md, run_manifest, disclosure_template_optional]
+    audit: [skill_invoke, artifact_manifest_written]
+
+  - id: approval_gate
+    type: human_gate
+    approvers: [security_reviewer]
+    timeout_hours: 72
+    on_approve: completed_review_required
+    on_reject: completed_review_required
+    on_timeout: completed_review_required
+    checkpoint: write
+    persist: [approval_record]
+    audit: [approval_requested, approval_decision]
+
+  - id: completed_review_required
+    type: terminal
+    status: blocked_review_required
+
+  - id: blocked_policy
+    type: terminal
+    status: failed_policy
+
+  - id: failed
+    type: terminal
+    status: failed

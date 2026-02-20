@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/skills/dataflow_analysis.input.json",
+  "type": "object",
+  "required": ["run_id", "apk_sha256", "workspace_root", "input_artifact_refs", "config", "policy_hash", "input_apk_ref", "source_sink_profile"],
+  "properties": {
+    "run_id": { "$ref": "_common.schema.json#/$defs/run_id" },
+    "apk_sha256": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "workspace_root": { "$ref": "_common.schema.json#/$defs/workspace_root" },
+    "input_artifact_refs": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/artifact_ref" } },
+    "config": { "type": "object" },
+    "policy_hash": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "input_apk_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" },
+    "source_sink_profile": { "type": "string" }
+  },
+  "additionalProperties": false
+}

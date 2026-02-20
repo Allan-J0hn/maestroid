@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/skills/bounded_llm_triage.input.json",
+  "type": "object",
+  "required": ["run_id", "apk_sha256", "workspace_root", "input_artifact_refs", "config", "policy_hash", "findings_scored_ref", "llm_constraints"],
+  "properties": {
+    "run_id": { "$ref": "_common.schema.json#/$defs/run_id" },
+    "apk_sha256": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "workspace_root": { "$ref": "_common.schema.json#/$defs/workspace_root" },
+    "input_artifact_refs": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/artifact_ref" } },
+    "config": { "type": "object" },
+    "policy_hash": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "findings_scored_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" },
+    "llm_constraints": {
+      "type": "object",
+      "required": ["input_mode", "allowed_operations", "create_new_findings"],
+      "properties": {
+        "input_mode": { "type": "string", "const": "structured_json_only" },
+        "allowed_operations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["deduplication", "confidence_refinement", "owasp_context", "remediation_guidance"]
+          }
+        },
+        "create_new_findings": { "type": "boolean", "const": false }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

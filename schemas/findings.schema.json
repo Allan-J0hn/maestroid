@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/findings.schema.json",
+  "title": "Maestroid Findings Schema",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run",
+    "apk",
+    "toolchain",
+    "findings",
+    "summary"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "run": {
+      "type": "object",
+      "required": ["run_id", "started_at", "ended_at", "status"],
+      "properties": {
+        "run_id": { "type": "string" },
+        "started_at": { "type": "string", "format": "date-time" },
+        "ended_at": { "type": "string", "format": "date-time" },
+        "status": {
+          "type": "string",
+          "enum": ["success", "partial", "failed", "blocked_review_required"]
+        },
+        "failure_reasons": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "apk": {
+      "type": "object",
+      "required": [
+        "sha256",
+        "package_name",
+        "version_name",
+        "version_code",
+        "min_sdk",
+        "target_sdk",
+        "debuggable",
+        "allow_backup",
+        "signing"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "package_name": { "type": "string" },
+        "version_name": { "type": "string" },
+        "version_code": { "type": ["integer", "string"] },
+        "min_sdk": { "type": "integer" },
+        "target_sdk": { "type": "integer" },
+        "debuggable": { "type": "boolean" },
+        "allow_backup": { "type": "boolean" },
+        "signing": {
+          "type": "object",
+          "required": ["cert_subject", "cert_issuer", "cert_sha256"],
+          "properties": {
+            "cert_subject": { "type": "string" },
+            "cert_issuer": { "type": "string" },
+            "cert_sha256": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{64}$"
+            },
+            "valid_from": { "type": "string", "format": "date-time" },
+            "valid_to": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "toolchain": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "version", "config_digest"],
+        "properties": {
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "config_digest": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "attack_surface": {
+      "type": "object",
+      "properties": {
+        "exported_components": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["component_type", "name", "exported"],
+            "properties": {
+              "component_type": {
+                "type": "string",
+                "enum": ["activity", "service", "receiver", "provider"]
+              },
+              "name": { "type": "string" },
+              "exported": { "type": "boolean" },
+              "permission": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "intent_filters": { "type": "array", "items": { "type": "object" } },
+        "deep_links": { "type": "array", "items": { "type": "object" } },
+        "custom_permissions": { "type": "array", "items": { "type": "object" } },
+        "provider_authorities": { "type": "array", "items": { "type": "string" } },
+        "file_provider": { "type": ["object", "null"] },
+        "queries_visibility": { "type": "array", "items": { "type": "object" } },
+        "cleartext_traffic_permitted": { "type": ["boolean", "null"] },
+        "network_security_config": { "type": ["object", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "finding_id",
+          "title",
+          "category",
+          "severity",
+          "confidence",
+          "detector",
+          "location",
+          "evidence",
+          "owasp",
+          "provenance"
+        ],
+        "properties": {
+          "finding_id": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "category": { "type": "string" },
+          "severity": {
+            "type": "string",
+            "enum": ["info", "low", "medium", "high", "critical"]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "risk_score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "detector": {
+            "type": "object",
+            "required": ["tool", "rule_id", "deterministic"],
+            "properties": {
+              "tool": { "type": "string" },
+              "rule_id": { "type": "string" },
+              "deterministic": { "type": "boolean", "const": true },
+              "engine_version": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "component": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "type": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "location": {
+            "type": "object",
+            "required": ["file_path", "class_name", "method_name"],
+            "properties": {
+              "file_path": { "type": "string" },
+              "class_name": { "type": "string" },
+              "method_name": { "type": "string" },
+              "line_start": { "type": "integer", "minimum": 1 },
+              "line_end": { "type": "integer", "minimum": 1 }
+            },
+            "additionalProperties": false
+          },
+          "evidence": {
+            "type": "object",
+            "required": ["summary", "artifact_refs"],
+            "properties": {
+              "summary": { "type": "string" },
+              "code_snippet": { "type": "string" },
+              "artifact_refs": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string" }
+              },
+              "source": { "type": "string" },
+              "sink": { "type": "string" },
+              "path_summary": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "owasp": {
+            "type": "object",
+            "required": ["masvs", "maswe"],
+            "properties": {
+              "masvs": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "maswe": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "mobile_top10": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "cwe": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            },
+            "additionalProperties": false
+          },
+          "llm_assist": {
+            "type": "object",
+            "properties": {
+              "used": { "type": "boolean" },
+              "operations": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "deduplication",
+                    "triage",
+                    "confidence_refinement",
+                    "risk_contextualization",
+                    "remediation_guidance"
+                  ]
+                }
+              },
+              "notes": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "remediation": {
+            "type": "object",
+            "properties": {
+              "summary": { "type": "string" },
+              "steps": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "references": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            },
+            "additionalProperties": false
+          },
+          "provenance": {
+            "type": "object",
+            "required": ["run_id", "skill", "artifact_id"],
+            "properties": {
+              "run_id": { "type": "string" },
+              "skill": { "type": "string" },
+              "artifact_id": { "type": "string" },
+              "parent_artifacts": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["total_findings", "by_severity", "by_confidence_band"],
+      "properties": {
+        "total_findings": { "type": "integer", "minimum": 0 },
+        "by_severity": {
+          "type": "object",
+          "required": ["info", "low", "medium", "high", "critical"],
+          "properties": {
+            "info": { "type": "integer", "minimum": 0 },
+            "low": { "type": "integer", "minimum": 0 },
+            "medium": { "type": "integer", "minimum": 0 },
+            "high": { "type": "integer", "minimum": 0 },
+            "critical": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "by_confidence_band": {
+          "type": "object",
+          "required": ["low", "medium", "high"],
+          "properties": {
+            "low": { "type": "integer", "minimum": 0 },
+            "medium": { "type": "integer", "minimum": 0 },
+            "high": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

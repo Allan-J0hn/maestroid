@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from maestroid.models import SkillResult
+from maestroid.skills.base import Skill, SkillMeta
+
+
+class ReportGeneratorSkill(Skill):
+    meta = SkillMeta(name="report-generator")
+
+    def run(self, context) -> SkillResult:
+        apk_meta = context.payloads.get("apk-unpack", {})
+        attack_surface = context.payloads.get("manifest-analysis", {})
+        findings = context.payloads.get("llm-triage", {}).get("findings", [])
+
+        by_severity = {"info": 0, "low": 0, "medium": 0, "high": 0, "critical": 0}
+        confidence_band = {"low": 0, "medium": 0, "high": 0}
+        for finding in findings:
+            severity = finding.get("severity", "info")
+            by_severity[severity] = by_severity.get(severity, 0) + 1
+            confidence = float(finding.get("confidence", 0.0))
+            if confidence < 0.4:
+                confidence_band["low"] += 1
+            elif confidence < 0.75:
+                confidence_band["medium"] += 1
+            else:
+                confidence_band["high"] += 1
+
+        findings_json = {
+            "schema_version": "1.0.0",
+            "run": {
+                "run_id": context.run_id,
+                "started_at": datetime.now(timezone.utc).isoformat(),
+                "ended_at": datetime.now(timezone.utc).isoformat(),
+                "status": "blocked_review_required",
+                "failure_reasons": [],
+            },
+            "apk": {
+                "sha256": context.apk_sha256,
+                "package_name": apk_meta.get("package_name", "unknown"),
+                "version_name": apk_meta.get("version_name", "unknown"),
+                "version_code": apk_meta.get("version_code", "unknown"),
+                "min_sdk": int(apk_meta.get("min_sdk", 0)),
+                "target_sdk": int(apk_meta.get("target_sdk", 0)),
+                "debuggable": bool(apk_meta.get("debuggable", False)),
+                "allow_backup": bool(apk_meta.get("allow_backup", False)),
+                "signing": apk_meta.get(
+                    "signing",
+                    {
+                        "cert_subject": "unknown",
+                        "cert_issuer": "unknown",
+                        "cert_sha256": "0" * 64,
+                    },
+                ),
+            },
+            "toolchain": [
+                {"name": "maestroid", "version": "0.1.0", "config_digest": "scaffold"},
+                {"name": "jadx", "version": "pinned-required", "config_digest": "pending"},
+                {"name": "flowdroid", "version": "optional", "config_digest": "pending"},
+            ],
+            "attack_surface": attack_surface,
+            "findings": findings,
+            "summary": {
+                "total_findings": len(findings),
+                "by_severity": by_severity,
+                "by_confidence_band": confidence_band,
+            },
+        }
+
+        report_md = self._build_markdown(findings_json)
+        payload = {
+            "findings_json": findings_json,
+            "report_md": report_md,
+        }
+        return SkillResult(
+            status="success",
+            structured_payload=payload,
+            meta=self._meta("report-v1"),
+        )
+
+    def _build_markdown(self, findings_json: dict) -> str:
+        apk = findings_json["apk"]
+        summary = findings_json["summary"]
+        lines = [
+            "# Maestroid Static Security Report",
+            "",
+            "## Executive Summary",
+            f"- Package: {apk['package_name']}",
+            f"- SHA-256: {apk['sha256']}",
+            f"- Total findings: {summary['total_findings']}",
+            f"- Severity breakdown: {summary['by_severity']}",
+            "",
+            "## Technical Findings",
+        ]
+        if not findings_json["findings"]:
+            lines.append("- No findings detected in scaffold run.")
+        else:
+            for finding in findings_json["findings"]:
+                lines.extend(
+                    [
+                        f"### {finding['title']}",
+                        f"- Severity: {finding['severity']}",
+                        f"- Confidence: {finding['confidence']}",
+                        f"- Category: {finding['category']}",
+                        f"- Evidence: {finding['evidence']['summary']}",
+                        "",
+                    ]
+                )
+
+        lines.extend(
+            [
+                "## Remediation Guidance",
+                "- Prioritize high-confidence, high-severity findings.",
+                "- Validate manifest/network controls and exported component exposure.",
+                "- Require human review before disclosure workflow progression.",
+            ]
+        )
+        return "\n".join(lines) + "\n"

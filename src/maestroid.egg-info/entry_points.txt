@@ -1,0 +1,2 @@
+[console_scripts]
+maestroid = maestroid.cli:main

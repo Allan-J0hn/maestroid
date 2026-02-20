@@ -1,0 +1,86 @@
+Metadata-Version: 2.4
+Name: maestroid
+Version: 0.1.0
+Summary: Deterministic static security analysis orchestrator scaffold for Android APKs
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: jsonschema>=4.22.0
+
+# maestroid
+
+Research-grade autonomous static security analysis framework for Android APKs.
+
+This repository now includes a **Phase 1 runnable scaffold** with deterministic workflow orchestration, typed skill contracts, schema-validated findings output, and disclosure-safe reporting.
+
+## Included Design Artifacts
+
+- docs/maestroid-architecture.md
+  - High-level architecture
+  - Skill/module breakdown
+  - Workflow and failure states
+  - Security model for agent execution
+  - MVP and scaling roadmap
+  - Risk analysis and evaluation methodology
+- schemas/findings.schema.json
+  - Canonical evidence-backed findings schema
+- workflows/maestroid.workflow.json
+  - Deterministic agentic workflow graph
+
+## Runtime Scaffold (Phase 1)
+
+- Python package source: `src/maestroid`
+- CLI entrypoint: `maestroid`
+- Deterministic workflow engine: `src/maestroid/workflow_engine.py`
+- Skill registry and stubs: `src/maestroid/registry.py`, `src/maestroid/skills/*`
+- Output artifacts:
+  - `findings.json`
+  - `report.md`
+  - `run_manifest.json`
+
+## Quick Start
+
+1. Install locally:
+
+  ```bash
+  python -m pip install -e .
+  ```
+
+2. Run against an APK:
+
+  ```bash
+  maestroid /path/to/app.apk --output-dir ./out
+  ```
+
+3. Optional dataflow stage:
+
+  ```bash
+  maestroid /path/to/app.apk --output-dir ./out --enable-dataflow
+  ```
+
+## Determinism & Safety Guarantees
+
+- Workflow graph is explicit and versioned.
+- Skill execution is contract-based and deterministic in this scaffold.
+- LLM stage is constrained: dedup/triage/confidence/remediation only.
+- No new findings can be created by LLM reasoning.
+- Pipeline ends in review-required state before disclosure.
+
+## Scope
+
+This project specification is strictly defensive and disclosure-safe:
+- No exploit generation
+- No offensive automation
+- Human approval required before any disclosure stage
+
+## Current Scaffold Limitations
+
+- `manifest-analysis`, `decompile-analysis`, and `dataflow-analysis` are stubs pending adapter integration.
+- `apk-unpack` currently extracts minimal metadata using zip inspection only.
+- Rule and secrets modules are baseline placeholders to validate end-to-end flow.
+
+## Next Implementation Targets
+
+- Connect pinned `jadx` adapter for deterministic decompilation index generation.
+- Add binary manifest parser adapter for accurate app metadata and attack surface extraction.
+- Integrate FlowDroid adapter with fixed source/sink configuration.
+- Replace placeholder rules with a versioned OWASP-aligned rule pack.

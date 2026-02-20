@@ -1,0 +1,34 @@
+flowchart TD
+    A[Hostile APK Input] --> B[APK Intake Sandbox]
+    B --> C[apk-unpack]
+    C --> D[manifest-analysis]
+    D --> E[decompile-analysis jadx]
+    E --> F1[secrets-scan]
+    E --> F2[rule-engine]
+    F1 --> G[findings-normalizer]
+    F2 --> G
+    G --> H{Dataflow enabled}
+    H -->|yes| I[dataflow-analysis FlowDroid]
+    H -->|no| J[risk-scorer]
+    I --> J
+    J --> K[LLM Triage constrained]
+    K --> L[report-generator]
+    L --> M[findings.json + report.md + optional SARIF]
+    M --> N[Human Approval Gate]
+
+    subgraph Control Plane
+      O[Deterministic Workflow Engine]
+      P[Policy Engine]
+    end
+
+    O -. orchestrates .-> C
+    O -. orchestrates .-> D
+    O -. orchestrates .-> E
+    O -. orchestrates .-> F1
+    O -. orchestrates .-> F2
+    O -. orchestrates .-> I
+    O -. orchestrates .-> G
+    O -. orchestrates .-> J
+    O -. orchestrates .-> K
+    O -. orchestrates .-> L
+    P -. enforces .-> O

@@ -1,0 +1,168 @@
+# Maestroid on OpenClaw: Deterministic Static APK Security Analysis
+
+## Assumptions (explicit)
+1. OpenClaw provides: signed skill registry loading, tool allowlist enforcement, workflow state persistence, and audit event streaming.
+2. Lobster workflows are declarative DAG/state-machine specs with per-step retry/checkpoint/policy blocks.
+3. Skill runtime can be constrained by OpenClaw policy (filesystem roots, network egress, tool list, timeout, memory).
+4. Human approval is represented as a workflow gate state requiring authenticated approver action.
+5. Multi-agent mode is optional and uses OpenClaw context routing with per-agent capability profiles.
+
+If an OpenClaw deployment lacks one of these primitives, implement it as a platform extension before production use.
+
+---
+
+## 1) OpenClaw-Native Architecture (textual diagram)
+
+```text
+[Control Plane: OpenClaw]
+  ├─ Lobster Workflow Engine (deterministic transitions, retries, checkpoints)
+  ├─ Skill Registry (vendored, pinned, hash-verified)
+  ├─ Policy Engine (tool allowlist, FS boundaries, network policy)
+  ├─ Approval Service (human gate before disclosure)
+  └─ Audit/Event Log (immutable run timeline)
+
+[Data Plane: Untrusted Scan Data]
+  ├─ Input APK (hostile)
+  ├─ Workspace /runs/{run_id}/ (ephemeral, per-run)
+  ├─ Decompiled sources + intermediate tool outputs
+  └─ Normalized evidence JSON + final artifacts
+
+Execution Flow:
+APK -> apk_workspace_init -> apk_metadata_extract -> manifest_surface_analysis
+    -> jadx_decompile -> (static_rule_engine || secrets_detection)
+    -> optional dataflow_analysis -> findings_aggregation -> owasp_mapping
+    -> risk_scoring -> bounded_llm_triage -> report_generation -> artifact_packaging
+    -> approval_gate (stop until human approves)
+```
+
+OpenClaw is strictly coordinator/control-plane; scanners remain deterministic tools called through Skills.
+
+---
+
+## 2) Control Plane vs Data Plane Separation
+
+### Control Plane
+- OpenClaw workflow definitions, skill manifests, policy definitions, approval rules, audit logs.
+- No direct execution of untrusted APK content.
+- Coordinator reads normalized JSON only (not raw decompiled files).
+
+### Data Plane
+- APK bytes, extracted manifest/resources, decompiled source, rule outputs, flow outputs, findings artifacts.
+- Stored under run-scoped path only: `/runs/{run_id}`.
+- Never receives capability to modify workflow/registry/policy.
+
+### Enforcement
+- Filesystem sandbox: skill mounts restricted to run path (`/runs/{run_id}`) + read-only tool binaries.
+- Path guard: deny path traversal and symlink escape (`realpath` must remain under run root).
+- Tool invocation guard: only manifest-declared tool IDs are executable.
+- No arbitrary shell primitive exposed to skill logic.
+
+---
+
+## 3) Deterministic Layer vs LLM Layer
+
+### Deterministic Layer (authoritative)
+- APK scanning, manifest extraction, decompilation, static rules, secrets detection, dataflow extraction, evidence capture.
+- Produces machine-verifiable findings with provenance.
+
+### LLM Layer (advisory bounded step)
+Allowed:
+- Deduplication
+- Confidence refinement
+- OWASP contextualization
+- Remediation text improvement
+
+Disallowed:
+- Creating new finding IDs
+- Adding claims without evidence reference
+- Tool execution
+- Workflow mutation
+
+Guardrails in OpenClaw:
+- Input to LLM is normalized JSON only.
+- Output schema validator rejects unsupported fields.
+- Post-LLM verifier ensures every finding links to pre-existing evidence IDs.
+
+---
+
+## 4) Lobster Workflow (behavioral requirements)
+
+Reference definition: `workflows/lobster.maestroid.workflow.yaml`
+
+For every step:
+- Failure mode is explicit (`INPUT_INVALID`, `TOOL_FAIL`, `POLICY_VIOLATION`, `EVIDENCE_INCOMPLETE`, `APPROVAL_TIMEOUT`).
+- Retry policy is explicit (default max 2 for retryable tool failures).
+- Checkpoint emitted after each successful step (`checkpoint.json`).
+- Artifact persistence policy defined per output class (raw, normalized, report).
+- Audit events include: start/end status, tool id/version, input artifact IDs, output artifact IDs, policy hash.
+
+Workflow is resumable by restoring the latest checkpoint and replaying from next state with same workflow+skill hashes.
+
+---
+
+## 5) Prompt Injection and Untrusted Skill Defense
+
+- Decompiled source is untrusted data; never interpreted as control instructions.
+- Tool output is parsed as data, not executable commands.
+- No dynamic skill installation during scan runs.
+- Skill loading restricted to vendored, signed, hash-pinned registry.
+- Third-party skills run in untrusted tier with stricter quotas and no network.
+
+---
+
+## 6) Observability and Replay
+
+OpenClaw audit stream records:
+- Workflow transition events
+- Skill invoke/complete/fail events
+- Tool invocation metadata (tool id/version/args hash)
+- File write events (artifact id/path hash/size)
+- Approval gate decisions
+
+Replay procedure:
+1. Load run manifest (`run_id`, workflow hash, skill manifest hashes, policy hash).
+2. Reconstruct toolchain versions from pinned records.
+3. Restore input APK by SHA-256.
+4. Re-execute from checkpoint or full replay.
+5. Compare finding set hash and artifact hashes for determinism drift.
+
+---
+
+## 7) Extensibility and Versioning
+
+- New research tool = new Skill package + schema + tool policy entry.
+- Optional branch = Lobster conditional path keyed by run mode (`--profile research`).
+- Versioning:
+  - Skills: semantic version + content hash.
+  - Rule packs: independent version + digest.
+  - OWASP mapping tables: separate data package version.
+  - Workflow graphs: immutable version ID + migration notes.
+
+Backwards compatibility: workflow runner supports N and N-1 schema versions for findings ingestion.
+
+---
+
+## 8) Scaling and CI/CD
+
+### Batch scaling
+- Queue-backed run scheduler with per-tenant worker pools.
+- Workspace lifecycle manager with TTL cleanup.
+- Shared read-only tool cache; run-local write paths only.
+- Deterministic shard assignment by APK hash for reproducible distribution.
+
+### CI/CD integration
+- CLI mode returns machine-readable status and artifact paths.
+- Optional SARIF upload stage for code scanning systems.
+- Policy-driven fail gates (e.g., fail build on high-severity/high-confidence findings).
+- Differential scan mode compares against prior approved baseline.
+
+---
+
+## 9) Human Approval Gateway
+
+`approval_gate` is terminal-blocking until authenticated approver action:
+- Approve: allow disclosure package export.
+- Reject: mark run as `blocked_review_required` and retain artifacts.
+- Timeout: auto-block and require manual reopen.
+
+No external disclosure action is reachable from automated path without this gate.

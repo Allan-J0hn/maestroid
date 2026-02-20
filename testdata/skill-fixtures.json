@@ -1,0 +1,417 @@
+{
+  "fixtures": {
+    "schemas/skills/apk_workspace_init.input.json": {
+      "run_id": "run-12345678",
+      "apk_path": "/samples/app.apk"
+    },
+    "schemas/skills/apk_workspace_init.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:input_apk"],
+      "payload": {
+        "workspace_root": "/runs/run-12345678",
+        "input_apk_ref": "artifact:input_apk",
+        "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "tool_invocations": [
+        {
+          "tool": "fs.create_workspace",
+          "version": "1.0.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    },
+    "schemas/skills/apk_metadata_extract.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:input_apk"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "input_apk_ref": "artifact:input_apk"
+    },
+    "schemas/skills/apk_metadata_extract.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:apk_metadata"],
+      "payload": {
+        "package_name": "com.example.app",
+        "version_name": "1.0.0",
+        "version_code": "1",
+        "min_sdk": 24,
+        "target_sdk": 34,
+        "debuggable": false,
+        "allow_backup": false,
+        "signing": {
+          "cert_subject": "CN=Example",
+          "cert_issuer": "CN=ExampleCA",
+          "cert_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "tool_invocations": [
+        {
+          "tool": "apk.aapt_dump",
+          "version": "2.0.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    },
+    "schemas/skills/manifest_surface_analysis.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:input_apk", "artifact:apk_metadata"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "input_apk_ref": "artifact:input_apk",
+      "apk_metadata_ref": "artifact:apk_metadata"
+    },
+    "schemas/skills/manifest_surface_analysis.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:attack_surface"],
+      "payload": {
+        "exported_components": [],
+        "intent_filters": [],
+        "deep_links": [],
+        "custom_permissions": [],
+        "provider_authorities": [],
+        "file_provider": null,
+        "queries_visibility": [],
+        "cleartext_traffic_permitted": false,
+        "network_security_config": null
+      },
+      "tool_invocations": [
+        {
+          "tool": "apk.manifest_parse",
+          "version": "1.0.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    },
+    "schemas/skills/jadx_decompile.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:input_apk"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "input_apk_ref": "artifact:input_apk",
+      "jadx_profile": "default"
+    },
+    "schemas/skills/jadx_decompile.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:decompile_index"],
+      "payload": {
+        "decompile_index_ref": "artifact:decompile_index",
+        "source_root": "/runs/run-12345678/decompiled",
+        "classes_index": [
+          {
+            "class_name": "com.example.MainActivity",
+            "file_path": "com/example/MainActivity.java"
+          }
+        ]
+      },
+      "tool_invocations": [
+        {
+          "tool": "reverse.jadx",
+          "version": "1.5.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    },
+    "schemas/skills/static_rule_engine.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:decompile_index", "artifact:attack_surface"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "source_root": "/runs/run-12345678/decompiled",
+      "ruleset_version": "v1",
+      "attack_surface_ref": "artifact:attack_surface"
+    },
+    "schemas/skills/static_rule_engine.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:rule_findings"],
+      "payload": {
+        "findings": [],
+        "ruleset_version": "v1"
+      },
+      "tool_invocations": [
+        {
+          "tool": "analysis.ast_rules",
+          "version": "1.0.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    },
+    "schemas/skills/dataflow_analysis.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:input_apk", "artifact:decompile_index"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "input_apk_ref": "artifact:input_apk",
+      "source_sink_profile": "android-default"
+    },
+    "schemas/skills/dataflow_analysis.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:dataflow_findings"],
+      "payload": {
+        "flows": [
+          {
+            "source": "intent_extra",
+            "sink": "network_post",
+            "path_summary": "Activity.onCreate -> ApiClient.send",
+            "confidence": 0.8
+          }
+        ],
+        "coverage": {}
+      },
+      "tool_invocations": [
+        {
+          "tool": "analysis.flowdroid",
+          "version": "2.10",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    },
+    "schemas/skills/secrets_detection.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:decompile_index"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "source_root": "/runs/run-12345678/decompiled",
+      "secret_ruleset_version": "v1"
+    },
+    "schemas/skills/secrets_detection.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:secrets_findings"],
+      "payload": {
+        "findings": [],
+        "ruleset_version": "v1"
+      },
+      "tool_invocations": [
+        {
+          "tool": "analysis.secret_rules",
+          "version": "1.0.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    },
+    "schemas/skills/findings_aggregation.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:rule_findings", "artifact:secrets_findings", "artifact:dataflow_findings"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "rule_findings_ref": "artifact:rule_findings",
+      "secrets_findings_ref": "artifact:secrets_findings",
+      "dataflow_findings_ref": "artifact:dataflow_findings"
+    },
+    "schemas/skills/findings_aggregation.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:findings_aggregated"],
+      "payload": {
+        "findings": [],
+        "evidence_index": []
+      },
+      "tool_invocations": [
+        {
+          "tool": "analysis.normalize",
+          "version": "1.0.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    },
+    "schemas/skills/owasp_mapping.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:findings_aggregated"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "findings_aggregated_ref": "artifact:findings_aggregated",
+      "mapping_version": "owasp-v1"
+    },
+    "schemas/skills/owasp_mapping.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:findings_mapped"],
+      "payload": {
+        "findings_mapped": []
+      },
+      "tool_invocations": [
+        {
+          "tool": "analysis.mapping_table",
+          "version": "1.0.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    },
+    "schemas/skills/risk_scoring.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:findings_mapped"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "findings_mapped_ref": "artifact:findings_mapped",
+      "scoring_profile_version": "risk-v1"
+    },
+    "schemas/skills/risk_scoring.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:findings_scored"],
+      "payload": {
+        "findings_scored": [],
+        "score_summary": {}
+      },
+      "tool_invocations": [
+        {
+          "tool": "analysis.risk_model",
+          "version": "1.0.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    },
+    "schemas/skills/bounded_llm_triage.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:findings_scored"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "findings_scored_ref": "artifact:findings_scored",
+      "llm_constraints": {
+        "input_mode": "structured_json_only",
+        "allowed_operations": [
+          "deduplication",
+          "confidence_refinement",
+          "owasp_context",
+          "remediation_guidance"
+        ],
+        "create_new_findings": false
+      }
+    },
+    "schemas/skills/bounded_llm_triage.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:findings_triaged"],
+      "payload": {
+        "findings_triaged": [],
+        "llm_policy_enforced": true
+      },
+      "tool_invocations": [
+        {
+          "tool": "llm.structured_reasoning",
+          "version": "1.0.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": false
+    },
+    "schemas/skills/report_generation.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:findings_triaged"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "findings_triaged_ref": "artifact:findings_triaged",
+      "template_version": "report-v1"
+    },
+    "schemas/skills/report_generation.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:report_md", "artifact:sarif"],
+      "payload": {
+        "report_md_ref": "artifact:report_md",
+        "sarif_ref": "artifact:sarif"
+      },
+      "tool_invocations": [
+        {
+          "tool": "report.render_markdown",
+          "version": "1.0.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    },
+    "schemas/skills/artifact_packaging.input.json": {
+      "run_id": "run-12345678",
+      "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "workspace_root": "/runs/run-12345678",
+      "input_artifact_refs": ["artifact:findings_triaged", "artifact:report_md"],
+      "config": {},
+      "policy_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "findings_triaged_ref": "artifact:findings_triaged",
+      "report_md_ref": "artifact:report_md",
+      "run_metadata": {}
+    },
+    "schemas/skills/artifact_packaging.output.json": {
+      "status": "success",
+      "output_artifact_refs": ["artifact:findings_json", "artifact:report_md", "artifact:run_manifest"],
+      "payload": {
+        "findings_json_ref": "artifact:findings_json",
+        "report_md_ref": "artifact:report_md",
+        "run_manifest_ref": "artifact:run_manifest"
+      },
+      "tool_invocations": [
+        {
+          "tool": "artifact.bundle",
+          "version": "1.0.0",
+          "args_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "status": "success"
+        }
+      ],
+      "skill_version": "1.0.0",
+      "skill_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "deterministic": true
+    }
+  }
+}

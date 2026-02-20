@@ -1,0 +1,4 @@
+id: manifest_surface_analysis
+version: 1.0.0
+deterministic: true
+entrypoint: skill.py

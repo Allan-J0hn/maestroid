@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/skills/artifact_packaging.input.json",
+  "type": "object",
+  "required": ["run_id", "apk_sha256", "workspace_root", "input_artifact_refs", "config", "policy_hash", "findings_triaged_ref", "report_md_ref", "run_metadata"],
+  "properties": {
+    "run_id": { "$ref": "_common.schema.json#/$defs/run_id" },
+    "apk_sha256": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "workspace_root": { "$ref": "_common.schema.json#/$defs/workspace_root" },
+    "input_artifact_refs": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/artifact_ref" } },
+    "config": { "type": "object" },
+    "policy_hash": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "findings_triaged_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" },
+    "report_md_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" },
+    "run_metadata": { "type": "object" }
+  },
+  "additionalProperties": false
+}

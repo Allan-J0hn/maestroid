@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maestroid.dev/schema/skills/findings_aggregation.input.json",
+  "type": "object",
+  "required": ["run_id", "apk_sha256", "workspace_root", "input_artifact_refs", "config", "policy_hash", "rule_findings_ref", "secrets_findings_ref"],
+  "properties": {
+    "run_id": { "$ref": "_common.schema.json#/$defs/run_id" },
+    "apk_sha256": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "workspace_root": { "$ref": "_common.schema.json#/$defs/workspace_root" },
+    "input_artifact_refs": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/artifact_ref" } },
+    "config": { "type": "object" },
+    "policy_hash": { "$ref": "_common.schema.json#/$defs/sha256" },
+    "rule_findings_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" },
+    "secrets_findings_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" },
+    "dataflow_findings_ref": { "$ref": "_common.schema.json#/$defs/artifact_ref" }
+  },
+  "additionalProperties": false
+}
