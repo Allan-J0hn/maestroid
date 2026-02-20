@@ -48,6 +48,42 @@ This repository now includes a **Phase 1 runnable scaffold** with deterministic 
 - Package check: `python scripts/validate_skill_packages.py`
 - CI check: `.github/workflows/validate-openclaw-contracts.yml`
 
+## Strict Reproducible Runtime
+
+- Pinned runtime image: [docker/strict-runtime.Dockerfile](docker/strict-runtime.Dockerfile)
+- Tool lock manifest: [tools/toolchain.lock.json](tools/toolchain.lock.json)
+- Lock verifier: [scripts/verify_toolchain_lock.py](scripts/verify_toolchain_lock.py)
+- CI strict scan workflow: [.github/workflows/strict-container-scan.yml](.github/workflows/strict-container-scan.yml)
+
+Build local strict runtime:
+
+```bash
+docker build -f docker/strict-runtime.Dockerfile \
+  --build-arg JADX_VERSION=1.5.0 \
+  --build-arg JADX_SHA256=<official_sha256> \
+  -t maestroid-strict-runtime:local .
+```
+
+Run strict pipeline in container:
+
+```bash
+docker run --rm -v "$PWD:/workspace" -w /workspace \
+  -e AAPT_BIN=/usr/bin/aapt \
+  -e APKSIGNER_BIN=/usr/bin/apksigner \
+  -e JADX_BIN=/usr/local/bin/jadx \
+  -e MAESTROID_STRICT_TOOLS=1 \
+  maestroid-strict-runtime:local \
+  /bin/bash -lc "python3 scripts/verify_toolchain_lock.py && PYTHONPATH=src python3 -m maestroid.cli sample.apk --strict-tools --output-dir out-ci"
+```
+
+Set `JADX_1_5_0_SHA256` as a GitHub repository secret for CI image builds.
+
+Copy local tool env template:
+
+```bash
+cp tools.env.example tools.env
+```
+
 ## Runtime Scaffold (Phase 1)
 
 - Python package source: `src/maestroid`

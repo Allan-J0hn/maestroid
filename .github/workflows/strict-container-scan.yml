@@ -1,0 +1,62 @@
+name: Strict Container Scan
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+jobs:
+  strict-scan:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_NAME: maestroid-strict-runtime:ci
+      JADX_SHA256: ${{ secrets.JADX_1_5_0_SHA256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Skip when JADX checksum secret is missing
+        if: ${{ env.JADX_SHA256 == '' }}
+        run: |
+          echo "JADX_1_5_0_SHA256 is not configured; strict container scan is skipped."
+
+      - name: Build strict runtime image
+        if: ${{ env.JADX_SHA256 != '' }}
+        run: |
+          docker build \
+            -f docker/strict-runtime.Dockerfile \
+            --build-arg JADX_VERSION=1.5.0 \
+            --build-arg JADX_SHA256=${JADX_SHA256} \
+            -t "$IMAGE_NAME" .
+
+      - name: Verify locked toolchain in container
+        if: ${{ env.JADX_SHA256 != '' }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            "$IMAGE_NAME" \
+            python3 scripts/verify_toolchain_lock.py
+
+      - name: Run strict mode scan in container
+        if: ${{ env.JADX_SHA256 != '' }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            -e AAPT_BIN=/usr/bin/aapt \
+            -e APKSIGNER_BIN=/usr/bin/apksigner \
+            -e JADX_BIN=/usr/local/bin/jadx \
+            -e MAESTROID_STRICT_TOOLS=1 \
+            "$IMAGE_NAME" \
+            /bin/bash -lc "PYTHONPATH=src python3 -m maestroid.cli sample.apk --strict-tools --output-dir out-ci"
+
+      - name: Upload strict scan artifacts
+        if: ${{ env.JADX_SHA256 != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestroid-strict-scan-artifacts
+          path: |
+            out-ci/findings.json
+            out-ci/report.md
+            out-ci/run_manifest.json

@@ -1,0 +1,23 @@
+{
+  "runtime": {
+    "dockerfile": "docker/strict-runtime.Dockerfile",
+    "base_image": "ubuntu:24.04"
+  },
+  "tools": {
+    "aapt": {
+      "path": "/usr/bin/aapt",
+      "version_regex": "^Android Asset Packaging Tool, v0\\.2-.*$",
+      "version_cmd": ["/usr/bin/aapt", "version"]
+    },
+    "apksigner": {
+      "path": "/usr/bin/apksigner",
+      "version_regex": "^0\\.9$",
+      "version_cmd": ["/usr/bin/apksigner", "--version"]
+    },
+    "jadx": {
+      "path": "/usr/local/bin/jadx",
+      "version_regex": "^1\\.5\\.0$",
+      "version_cmd": ["/usr/local/bin/jadx", "--version"]
+    }
+  }
+}
