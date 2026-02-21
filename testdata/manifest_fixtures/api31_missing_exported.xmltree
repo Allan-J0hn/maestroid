@@ -1,0 +1,12 @@
+E: manifest
+  E: application
+    E: activity
+      A: android:name(0x01010003)="com.example.MissingExportedActivity"
+      E: intent-filter
+        E: action
+          A: android:name(0x01010003)="android.intent.action.VIEW"
+        E: category
+          A: android:name(0x01010003)="android.intent.category.BROWSABLE"
+        E: data
+          A: android:scheme(0x01010027)="https"
+          A: android:host(0x01010028)="api.example.com"

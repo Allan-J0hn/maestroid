@@ -11,6 +11,7 @@
       "required": ["exported_components", "intent_filters", "deep_links", "custom_permissions", "provider_authorities", "queries_visibility"],
       "properties": {
         "exported_components": { "type": "array", "items": { "type": "object" } },
+        "component_details": { "type": "array", "items": { "type": "object" } },
         "intent_filters": { "type": "array", "items": { "type": "object" } },
         "deep_links": { "type": "array", "items": { "type": "object" } },
         "custom_permissions": { "type": "array", "items": { "type": "object" } },
@@ -18,7 +19,11 @@
         "file_provider": { "type": ["object", "null"] },
         "queries_visibility": { "type": "array", "items": { "type": "object" } },
         "cleartext_traffic_permitted": { "type": ["boolean", "null"] },
-        "network_security_config": { "type": ["object", "null"] }
+        "network_security_config": { "type": ["object", "null"] },
+        "provenance": { "type": "object" },
+        "warnings": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "string" },
+        "tooling": { "type": "object" }
       },
       "additionalProperties": false
     },
