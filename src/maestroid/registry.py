@@ -19,11 +19,14 @@ def build_skill_registry(config: RunConfig) -> dict[str, RunnableSkill]:
         "apk-unpack": ApkUnpackSkill(config.apk_path),
         "manifest-analysis": ManifestAnalysisSkill(config.apk_path),
         "decompile-analysis": DecompileAnalysisSkill(config.apk_path),
-        "secrets-scan": SecretsScanSkill(),
+        "secrets-scan": SecretsScanSkill(
+            enable_obfuscan=config.enable_obfuscan_secrets,
+            obfuscan_command=config.obfuscan_command,
+        ),
         "rule-engine": RuleEngineSkill(),
         "dataflow-analysis": DataflowAnalysisSkill(),
         "findings-normalizer": FindingsNormalizerSkill(),
-        "risk-scorer": RiskScorerSkill(),
+        "risk-scorer": RiskScorerSkill(policy_path=config.exploitability_policy_path),
         "llm-triage": LLMTriageSkill(),
         "report-generator": ReportGeneratorSkill(),
     }

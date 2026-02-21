@@ -19,6 +19,14 @@ from maestroid.registry import build_skill_registry
 from maestroid.workflow_engine import WorkflowEngine
 
 
+PROFILE_TO_POLICY = {
+    "default": Path("rules/exploitability-policy-v1.json"),
+    "finance": Path("rules/exploitability-policy-finance-v1.json"),
+    "healthcare": Path("rules/exploitability-policy-healthcare-v1.json"),
+    "social": Path("rules/exploitability-policy-social-v1.json"),
+}
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Maestroid deterministic static analysis scaffold")
     parser.add_argument("apk", type=Path, help="Path to APK file")
@@ -35,7 +43,30 @@ def _parse_args() -> argparse.Namespace:
         default=Path("schemas/findings.schema.json"),
         help="Findings schema path",
     )
+    parser.add_argument(
+        "--exploitability-policy",
+        type=Path,
+        default=None,
+        help="Exploitability scoring policy JSON path",
+    )
+    parser.add_argument(
+        "--profile",
+        choices=sorted(PROFILE_TO_POLICY.keys()),
+        default="default",
+        help="Exploitability profile shortcut (maps to a policy file)",
+    )
     parser.add_argument("--enable-dataflow", action="store_true", help="Enable optional dataflow stage")
+    parser.add_argument(
+        "--enable-obfuscan-secrets",
+        action="store_true",
+        help="Enable apk-obfuscan assisted secret scanning",
+    )
+    parser.add_argument(
+        "--obfuscan-command",
+        nargs="+",
+        default=None,
+        help="Override apk-obfuscan command tokens (advanced)",
+    )
     parser.add_argument("--allow-network", action="store_true", help="Allow outbound network (default false)")
     parser.add_argument(
         "--strict-tools",
@@ -48,12 +79,17 @@ def _parse_args() -> argparse.Namespace:
 def main() -> None:
     args = _parse_args()
     strict_tools = args.strict_tools or os.getenv("MAESTROID_STRICT_TOOLS", "0") == "1"
+    policy_path = _resolve_exploitability_policy_path(args.exploitability_policy, args.profile)
     config = RunConfig(
         apk_path=args.apk,
         output_dir=args.output_dir,
         workflow_path=args.workflow,
         schema_path=args.schema,
+        exploitability_profile=args.profile,
+        exploitability_policy_path=policy_path,
         enable_dataflow=args.enable_dataflow,
+        enable_obfuscan_secrets=args.enable_obfuscan_secrets,
+        obfuscan_command=tuple(args.obfuscan_command) if args.obfuscan_command else None,
         allow_network=args.allow_network,
         strict_tools=strict_tools,
     )
@@ -73,6 +109,8 @@ def main() -> None:
             allow_network=config.allow_network,
             enable_dataflow=config.enable_dataflow,
             strict_tools=config.strict_tools,
+            exploitability_profile=config.exploitability_profile,
+            exploitability_policy_path=str(config.exploitability_policy_path),
         )
 
         registry = build_skill_registry(config)
@@ -90,6 +128,10 @@ def main() -> None:
                 "workspace_ephemeral": True,
                 "network_allowed": config.allow_network,
                 "strict_tools": config.strict_tools,
+                "exploitability_policy": {
+                    "profile": config.exploitability_profile,
+                    "path": str(config.exploitability_policy_path),
+                },
                 "tooling": _collect_tooling_snapshot(context),
                 "failure_reason": "Workflow did not produce findings payload",
             }
@@ -115,6 +157,10 @@ def main() -> None:
             "workspace_ephemeral": True,
             "network_allowed": config.allow_network,
             "strict_tools": config.strict_tools,
+            "exploitability_policy": {
+                "profile": config.exploitability_profile,
+                "path": str(config.exploitability_policy_path),
+            },
             "tooling": _collect_tooling_snapshot(context),
         }
         write_json_artifact(config.output_dir, "run_manifest.json", run_manifest)
@@ -123,6 +169,12 @@ def main() -> None:
         print(f"Terminal state: {terminal_state}")
         print(f"Findings: {findings_artifact.path}")
         print(f"Report: {report_artifact.path}")
+
+
+def _resolve_exploitability_policy_path(explicit_path: Path | None, profile: str) -> Path:
+    if explicit_path is not None:
+        return explicit_path
+    return PROFILE_TO_POLICY.get(profile, PROFILE_TO_POLICY["default"])
 
 
 def _validate_schema(instance: dict, schema: dict) -> None:
@@ -205,6 +257,20 @@ def _collect_tooling_snapshot(context: RunContext) -> dict:
 
     if skill_payload_tooling:
         result["skill_payloads"] = skill_payload_tooling
+
+    secrets_tooling = skill_payload_tooling.get("secrets-scan", {}) if skill_payload_tooling else {}
+    if isinstance(secrets_tooling, dict):
+        obfuscan = secrets_tooling.get("obfuscan")
+        if isinstance(obfuscan, dict):
+            result["obfuscan"] = {
+                "integration": obfuscan.get("integration"),
+                "status": obfuscan.get("status"),
+                "executed": obfuscan.get("executed"),
+                "module": obfuscan.get("module"),
+                "module_version": obfuscan.get("module_version"),
+                "binary": obfuscan.get("binary"),
+                "returncode": obfuscan.get("returncode"),
+            }
     return result
 
 

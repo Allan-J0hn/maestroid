@@ -16,6 +16,7 @@ class ReportGeneratorSkill(Skill):
 
         by_severity = {"info": 0, "low": 0, "medium": 0, "high": 0, "critical": 0}
         confidence_band = {"low": 0, "medium": 0, "high": 0}
+        priority_band = {"P1": 0, "P2": 0, "P3": 0}
         for finding in findings:
             severity = finding.get("severity", "info")
             by_severity[severity] = by_severity.get(severity, 0) + 1
@@ -27,6 +28,11 @@ class ReportGeneratorSkill(Skill):
             else:
                 confidence_band["high"] += 1
 
+            priority = str(finding.get("exploitability", {}).get("tier", "P3"))
+            if priority not in priority_band:
+                priority = "P3"
+            priority_band[priority] += 1
+
         findings_json = {
             "schema_version": "1.0.0",
             "run": {
@@ -35,6 +41,10 @@ class ReportGeneratorSkill(Skill):
                 "ended_at": datetime.now(timezone.utc).isoformat(),
                 "status": "blocked_review_required",
                 "failure_reasons": [],
+                "exploitability_policy": {
+                    "profile": context.exploitability_profile,
+                    "path": context.exploitability_policy_path,
+                },
             },
             "apk": {
                 "sha256": context.apk_sha256,
@@ -65,6 +75,7 @@ class ReportGeneratorSkill(Skill):
                 "total_findings": len(findings),
                 "by_severity": by_severity,
                 "by_confidence_band": confidence_band,
+                "by_priority": priority_band,
             },
         }
 
@@ -90,6 +101,7 @@ class ReportGeneratorSkill(Skill):
             f"- SHA-256: {apk['sha256']}",
             f"- Total findings: {summary['total_findings']}",
             f"- Severity breakdown: {summary['by_severity']}",
+            f"- Priority breakdown: {summary.get('by_priority', {'P1': 0, 'P2': 0, 'P3': 0})}",
             "",
             "## Technical Findings",
         ]
@@ -102,8 +114,11 @@ class ReportGeneratorSkill(Skill):
                         f"### {finding['title']}",
                         f"- Severity: {finding['severity']}",
                         f"- Confidence: {finding['confidence']}",
+                        f"- Priority: {finding.get('exploitability', {}).get('tier', 'P3')}",
+                        f"- Exploitability: {finding.get('exploitability', {}).get('score', 0)}",
                         f"- Category: {finding['category']}",
                         f"- Evidence: {finding['evidence']['summary']}",
+                        f"- Rationale: {finding.get('exploitability', {}).get('rationale', 'n/a')}",
                         "",
                     ]
                 )

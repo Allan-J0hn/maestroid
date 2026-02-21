@@ -34,6 +34,8 @@ class RunContext:
     allow_network: bool
     enable_dataflow: bool
     strict_tools: bool
+    exploitability_profile: str = "default"
+    exploitability_policy_path: str = "rules/exploitability-policy-v1.json"
     artifacts: dict[str, Artifact] = field(default_factory=dict)
     payloads: dict[str, dict[str, Any]] = field(default_factory=dict)
 

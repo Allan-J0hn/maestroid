@@ -1,5 +1,6 @@
 README.md
 pyproject.toml
+setup.py
 src/maestroid/__init__.py
 src/maestroid/artifacts.py
 src/maestroid/cli.py
@@ -25,3 +26,12 @@ src/maestroid/skills/report_generator.py
 src/maestroid/skills/risk_scorer.py
 src/maestroid/skills/rule_engine.py
 src/maestroid/skills/secrets_scan.py
+tests/test_cli_profile_policy.py
+tests/test_dataflow_analysis.py
+tests/test_determinism.py
+tests/test_evaluation_harness.py
+tests/test_exploitability_policy_profiles.py
+tests/test_findings_normalizer_dataflow.py
+tests/test_risk_scorer_exploitability.py
+tests/test_rule_pack_v1.py
+tests/test_secrets_scan_obfuscan.py

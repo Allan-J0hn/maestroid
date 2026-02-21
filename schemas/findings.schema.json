@@ -30,6 +30,15 @@
         "failure_reasons": {
           "type": "array",
           "items": { "type": "string" }
+        },
+        "exploitability_policy": {
+          "type": "object",
+          "required": ["profile", "path"],
+          "properties": {
+            "profile": { "type": "string" },
+            "path": { "type": "string" }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -105,7 +114,7 @@
               },
               "name": { "type": "string" },
               "exported": { "type": "boolean" },
-              "permission": { "type": "string" }
+              "permission": { "type": ["string", "null"] }
             },
             "additionalProperties": false
           }
@@ -156,6 +165,27 @@
             "minimum": 0,
             "maximum": 10
           },
+          "exploitability": {
+            "type": "object",
+            "required": ["score", "tier", "rationale"],
+            "properties": {
+              "score": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "tier": {
+                "type": "string",
+                "enum": ["P1", "P2", "P3"]
+              },
+              "rationale": { "type": "string" },
+              "factors": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            },
+            "additionalProperties": false
+          },
           "detector": {
             "type": "object",
             "required": ["tool", "rule_id", "deterministic"],
@@ -200,7 +230,11 @@
               },
               "source": { "type": "string" },
               "sink": { "type": "string" },
-              "path_summary": { "type": "string" }
+              "path_summary": { "type": "string" },
+              "taint_chain": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
             },
             "additionalProperties": false
           },
@@ -305,6 +339,16 @@
             "low": { "type": "integer", "minimum": 0 },
             "medium": { "type": "integer", "minimum": 0 },
             "high": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "by_priority": {
+          "type": "object",
+          "required": ["P1", "P2", "P3"],
+          "properties": {
+            "P1": { "type": "integer", "minimum": 0 },
+            "P2": { "type": "integer", "minimum": 0 },
+            "P3": { "type": "integer", "minimum": 0 }
           },
           "additionalProperties": false
         }

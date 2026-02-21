@@ -19,7 +19,11 @@
               "source": { "type": "string" },
               "sink": { "type": "string" },
               "path_summary": { "type": "string" },
-              "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+              "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+              "taint_chain": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
             },
             "additionalProperties": false
           }

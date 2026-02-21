@@ -48,11 +48,33 @@ This repository now includes a **Phase 1 runnable scaffold** with deterministic 
 - Package check: `python scripts/validate_skill_packages.py`
 - CI check: `.github/workflows/validate-openclaw-contracts.yml`
 
+## Environment Setup (Recommended)
+
+This project targets **Python 3.11+**.
+
+Bootstrap or refresh the local virtual environment:
+
+```bash
+make env
+```
+
+If `python3.11` is not on your `PATH`, pass an explicit interpreter:
+
+```bash
+make env PYTHON_BIN=/path/to/python3.11
+```
+
+Activate for interactive development:
+
+```bash
+source .venv/bin/activate
+```
+
 Run deterministic replay test:
 
 ```bash
-python -m pip install -e ".[dev]"
-pytest -q tests/test_determinism.py
+make env
+.venv/bin/python -m pytest -q tests/test_determinism.py
 ```
 
 ## Strict Reproducible Runtime
@@ -88,6 +110,29 @@ Accepted formats:
 - raw 64-char SHA256 hex, or
 - full checksum line containing the 64-char hash (workflow normalizes automatically).
 
+Run CI workflows from terminal:
+
+```bash
+chmod +x scripts/ci-run.sh
+scripts/ci-run.sh run all main
+scripts/ci-run.sh list all
+scripts/ci-run.sh watch all
+```
+
+Or use make shortcuts:
+
+```bash
+make ci-run TARGET=all REF=main
+make ci-list TARGET=all
+make ci-watch TARGET=all
+make ci-run-strict REF=main
+make ci-run-validate REF=main
+make ci-list-strict
+make ci-list-validate
+make ci-watch-strict
+make ci-watch-validate
+```
+
 Copy local tool env template:
 
 ```bash
@@ -111,7 +156,7 @@ cp tools.env.example tools.env
 1. Install locally:
 
   ```bash
-  python -m pip install -e .
+  make env
   ```
 
 2. Run against an APK:
@@ -126,11 +171,96 @@ cp tools.env.example tools.env
   maestroid /path/to/app.apk --output-dir ./out --enable-dataflow
   ```
 
+4. Optional apk-obfuscan secrets enrichment:
+
+  ```bash
+  maestroid /path/to/app.apk --output-dir ./out --enable-obfuscan-secrets
+  ```
+
+  Optional command override:
+
+  ```bash
+  maestroid /path/to/app.apk --output-dir ./out --enable-obfuscan-secrets \
+    --obfuscan-command apk-obfuscan scan --path /tmp/input --format json
+  ```
+
+5. Optional exploitability policy override:
+
+  ```bash
+  maestroid /path/to/app.apk --output-dir ./out \
+    --exploitability-policy rules/exploitability-policy-v1.json
+  ```
+
+  Profile shortcut:
+
+  ```bash
+  maestroid /path/to/app.apk --output-dir ./out --profile finance
+  ```
+
+  Supported profiles: `default`, `finance`, `healthcare`, `social`.
+
+  Precedence rule: `--exploitability-policy` overrides `--profile`.
+
+  Tune per-app thresholds/weights in:
+
+  ```
+  rules/exploitability-policy-v1.json
+  ```
+
+  Preset profiles:
+
+  - `rules/exploitability-policy-finance-v1.json`
+  - `rules/exploitability-policy-healthcare-v1.json`
+  - `rules/exploitability-policy-social-v1.json`
+
+  Example:
+
+  ```bash
+  maestroid /path/to/app.apk --output-dir ./out \
+    --exploitability-policy rules/exploitability-policy-finance-v1.json
+  ```
+
 Run core test suite:
 
 ```bash
 PYTHONPATH=src pytest -q tests/test_determinism.py tests/test_rule_pack_v1.py
 ```
+
+## Evaluation Harness
+
+Use the benchmark harness to score existing `findings.json` artifacts against expected findings.
+
+Run with make:
+
+```bash
+make evaluate
+```
+
+Run script directly:
+
+```bash
+.venv/bin/python scripts/evaluate_findings.py \
+  --manifest testdata/evaluation-benchmark.json \
+  --json-out out-eval/summary.json \
+  --md-out out-eval/report.md
+```
+
+Benchmark manifest:
+
+- `testdata/evaluation-benchmark.json`
+- Matching strategy: `rule_id + file_path + class_name + line_start`
+- Exploitability tier policy: optional (warning only)
+- Strictness policy: warn-and-continue (invalid cases/items are skipped)
+
+Outputs:
+
+- `out-eval/summary.json`: aggregate + per-case metrics and warnings
+- `out-eval/report.md`: markdown report for quick review
+
+Computed metrics:
+
+- Per-case and aggregate: `TP`, `FP`, `FN`, `precision`, `recall`, `F1`
+- Optional tier metric: `tier_accuracy` when expected `exploitability_tier` is provided
 
 ## Determinism & Safety Guarantees
 
@@ -149,7 +279,8 @@ This project specification is strictly defensive and disclosure-safe:
 
 ## Current Scaffold Limitations
 
-- `manifest-analysis`, `decompile-analysis`, and `dataflow-analysis` are stubs pending adapter integration.
+- `manifest-analysis` and `decompile-analysis` still require full hardened adapter parity across APK variants.
+- `dataflow-analysis` now runs deterministic static source/sink correlation; full FlowDroid parity is still pending.
 - `apk-unpack` currently extracts minimal metadata using zip inspection only.
 - Rule and secrets modules are baseline placeholders to validate end-to-end flow.
 
