@@ -32,3 +32,6 @@ tmp_apk/
 .DS_Store
 .vscode/
 .idea/
+
+# Local GitHub metadata and workspace customization
+.github/
