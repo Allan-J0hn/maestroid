@@ -2,11 +2,259 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal, NotRequired, TypedDict
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+class DetectorInfo(TypedDict):
+    tool: str
+    rule_id: str
+    deterministic: Literal[True]
+    engine_version: NotRequired[str]
+
+
+class ComponentRef(TypedDict):
+    name: str
+    type: str
+
+
+class FindingLocation(TypedDict):
+    file_path: str
+    class_name: str
+    method_name: str
+    line_start: int
+    line_end: int
+
+
+class FindingEvidenceBase(TypedDict):
+    summary: str
+    artifact_refs: list[str]
+
+
+class FindingEvidence(FindingEvidenceBase, total=False):
+    code_snippet: str
+    source: str
+    sink: str
+    path_summary: str
+    taint_chain: list[str]
+
+
+class OwaspMapping(TypedDict):
+    masvs: list[str]
+    maswe: list[str]
+    mobile_top10: NotRequired[list[str]]
+    cwe: NotRequired[list[str]]
+
+
+class LLMAssist(TypedDict):
+    used: bool
+    operations: list[str]
+    notes: str
+
+
+class Remediation(TypedDict):
+    summary: str
+    steps: list[str]
+    references: list[str]
+
+
+class Provenance(TypedDict):
+    run_id: str
+    skill: str
+    artifact_id: str
+    parent_artifacts: list[str]
+
+
+class Exploitability(TypedDict):
+    score: float
+    tier: Literal["P1", "P2", "P3"]
+    rationale: str
+    factors: list[str]
+
+
+class DetectorFinding(TypedDict):
+    finding_id: str
+    title: str
+    description: str
+    category: str
+    severity: Literal["info", "low", "medium", "high", "critical"]
+    confidence: float
+    risk_score: float
+    detector: DetectorInfo
+    component: ComponentRef
+    location: FindingLocation
+    evidence: FindingEvidence
+    owasp: OwaspMapping
+    llm_assist: LLMAssist
+    remediation: Remediation
+    provenance: Provenance
+
+
+class ScoredFinding(DetectorFinding):
+    exploitability: Exploitability
+
+
+class TriagedFinding(ScoredFinding):
+    llm_assist: LLMAssist
+
+
+ToolingMap = dict[str, dict[str, Any]]
+
+
+class SigningInfo(TypedDict):
+    cert_subject: str
+    cert_issuer: str
+    cert_sha256: str
+
+
+class ApkUnpackPayload(TypedDict):
+    package_name: str
+    version_name: str
+    version_code: str
+    min_sdk: int
+    target_sdk: int
+    debuggable: bool | None
+    allow_backup: bool | None
+    signing: SigningInfo
+    archive_file_count: int
+    tooling: ToolingMap
+
+
+class ManifestProvenance(TypedDict):
+    source: str
+    confidence: str
+    mismatch: bool
+
+
+class ManifestExportedComponent(TypedDict):
+    component_type: str
+    name: str
+    exported: bool
+    permission: str | None
+
+
+class ManifestAnalysisPayload(TypedDict):
+    exported_components: list[ManifestExportedComponent]
+    component_details: list[dict[str, Any]]
+    intent_filters: list[dict[str, Any]]
+    deep_links: list[dict[str, Any]]
+    custom_permissions: list[dict[str, Any]]
+    provider_authorities: list[str]
+    file_provider: dict[str, Any] | None
+    queries_visibility: list[dict[str, Any]]
+    cleartext_traffic_permitted: bool | None
+    network_security_config: dict[str, Any] | None
+    provenance: ManifestProvenance
+    warnings: list[str]
+    notes: str
+    tooling: ToolingMap
+
+
+class DecompileSourceIndexEntry(TypedDict):
+    class_name: str
+    file_path: str
+
+
+class DecompileAnalysisPayload(TypedDict):
+    decompiler: str
+    status: str
+    source_root: str
+    source_index: list[DecompileSourceIndexEntry]
+    notes: str
+    tooling: ToolingMap
+
+
+class DataflowFlow(TypedDict, total=False):
+    source: str
+    sink: str
+    path_summary: str
+    confidence: float
+    taint_chain: list[str]
+
+
+class DataflowCoverage(TypedDict, total=False):
+    scanned_files: int
+    scanned_lines: int
+    methods_with_sources: int
+    methods_with_sinks: int
+    candidate_flows: int
+    raw_candidate_flows: int
+    first_party_candidate_flows: int
+
+
+class DataflowAnalysisPayload(TypedDict):
+    flows: list[DataflowFlow]
+    sources: list[str]
+    sinks: list[str]
+    coverage: DataflowCoverage
+    notes: str
+
+
+class RuleMatch(TypedDict):
+    title: str
+    category: str
+    severity: str
+    confidence: float
+    rule_id: str
+    engine_version: str
+    file_path: str
+    class_name: str
+    line_number: int
+    snippet: str
+    component_name: str | None
+    owasp: OwaspMapping
+    remediation: str
+
+
+class SecretMatch(TypedDict):
+    title: str
+    description: str
+    severity: str
+    confidence: float
+    rule_id: str
+    file_path: str
+    class_name: str
+    line_number: int
+    snippet: str
+    owasp: OwaspMapping
+    remediation_summary: str
+    remediation_steps: list[str]
+    artifact_id: str
+    engine_version: str
+    evidence_summary: str
+
+
+class RuleEnginePayload(TypedDict):
+    matches: list[RuleMatch]
+    ruleset: str
+
+
+class SecretsScanPayload(TypedDict):
+    matches: list[SecretMatch]
+    ruleset: str
+    notes: str
+    tooling: ToolingMap
+
+
+class FindingsNormalizerPayload(TypedDict):
+    findings: list[DetectorFinding]
+    attack_surface: ManifestAnalysisPayload
+
+
+class RiskScorerPayload(TypedDict):
+    findings: list[ScoredFinding]
+
+
+class LLMTriagePayload(TypedDict):
+    findings: list[TriagedFinding]
+
+
+class ReportGeneratorPayload(TypedDict):
+    findings_json: dict[str, Any]
+    report_md: str
 
 
 @dataclass

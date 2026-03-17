@@ -7,7 +7,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from maestroid.models import SkillResult
+from maestroid.models import ManifestAnalysisPayload, SkillResult
 from maestroid.skills.base import Skill, SkillMeta
 
 
@@ -63,8 +63,8 @@ class ManifestAnalysisSkill(Skill):
             meta=self._meta(signature),
         )
 
-    def _default_payload(self) -> dict:
-        payload = {
+    def _default_payload(self) -> ManifestAnalysisPayload:
+        payload: ManifestAnalysisPayload = {
             "exported_components": [],
             "component_details": [],
             "intent_filters": [],
@@ -82,6 +82,7 @@ class ManifestAnalysisSkill(Skill):
             },
             "warnings": [],
             "notes": "",
+            "tooling": {},
         }
         return payload
 

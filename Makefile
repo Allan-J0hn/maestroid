@@ -2,10 +2,16 @@ REF ?= main
 TARGET ?= all
 PYTHON_BIN ?= python3.11
 
-.PHONY: env env-activate test evaluate ci-run ci-list ci-watch ci-run-strict ci-run-validate ci-list-strict ci-list-validate ci-watch-strict ci-watch-validate
+.PHONY: env env-activate install reinstall test evaluate ci-run ci-list ci-watch ci-run-strict ci-run-validate ci-list-strict ci-list-validate ci-watch-strict ci-watch-validate
 
 env:
 	PYTHON_BIN=$(PYTHON_BIN) bash scripts/bootstrap_env.sh
+
+install: env
+
+reinstall:
+	./.venv/bin/python -m pip install --upgrade pip setuptools wheel
+	./.venv/bin/python -m pip install -e ".[dev]"
 
 env-activate:
 	@echo "Run: source .venv/bin/activate"

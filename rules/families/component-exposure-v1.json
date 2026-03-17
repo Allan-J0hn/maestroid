@@ -1,0 +1,22 @@
+{
+  "family_id": "component-exposure",
+  "version": "1.0.0",
+  "source_ruleset": "rules/rule-pack-v1.json",
+  "rules": [
+    {
+      "rule_id": "MST-EXPORT-001",
+      "title": "Exported component without permission",
+      "scope": "manifest",
+      "category": "component-exposure",
+      "severity": "high",
+      "confidence": 0.86,
+      "owasp": {
+        "masvs": ["MASVS-PLATFORM"],
+        "maswe": ["MASWE-0064"],
+        "mobile_top10": ["M1"],
+        "cwe": ["CWE-926"]
+      },
+      "remediation": "Set explicit permission or disable export unless required."
+    }
+  ]
+}

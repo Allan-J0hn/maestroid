@@ -54,9 +54,9 @@ def test_secrets_scan_obfuscan_enrichment(monkeypatch, tmp_path: Path) -> None:
     result = skill.run(_make_context(tmp_path, source_root))
 
     assert result.status == "success"
-    findings = result.structured_payload["findings"]
-    assert findings
-    assert any("aws_access_key" in finding["title"] for finding in findings)
+    matches = result.structured_payload["matches"]
+    assert matches
+    assert any(match["rule_id"] == "OBS-SECRET-AWS_ACCESS_KEY" for match in matches)
     tooling = result.structured_payload.get("tooling", {}).get("obfuscan", {})
     assert tooling.get("executed") is True
     assert tooling.get("status") == "success"
@@ -126,4 +126,4 @@ def test_secrets_scan_prefers_python_module_over_cli(monkeypatch, tmp_path: Path
     assert tooling.get("integration") == "python-module"
     assert tooling.get("status") == "success"
     assert tooling.get("module_version") == "9.9.9-test"
-    assert any("api_key" in finding["title"] for finding in result.structured_payload["findings"])
+    assert any(match["rule_id"] == "OBS-SECRET-API_KEY" for match in result.structured_payload["matches"])

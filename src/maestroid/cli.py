@@ -19,11 +19,20 @@ from maestroid.registry import build_skill_registry
 from maestroid.workflow_engine import WorkflowEngine
 
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_WORKFLOW_PATH = REPO_ROOT / "workflows" / "maestroid.workflow.json"
+DEFAULT_SCHEMA_PATH = REPO_ROOT / "schemas" / "findings.schema.json"
+DEFAULT_POLICY_PATH = REPO_ROOT / "rules" / "exploitability-policy-v1.json"
+DEFAULT_POLICY_FINANCE_PATH = REPO_ROOT / "rules" / "exploitability-policy-finance-v1.json"
+DEFAULT_POLICY_HEALTHCARE_PATH = REPO_ROOT / "rules" / "exploitability-policy-healthcare-v1.json"
+DEFAULT_POLICY_SOCIAL_PATH = REPO_ROOT / "rules" / "exploitability-policy-social-v1.json"
+
+
 PROFILE_TO_POLICY = {
-    "default": Path("rules/exploitability-policy-v1.json"),
-    "finance": Path("rules/exploitability-policy-finance-v1.json"),
-    "healthcare": Path("rules/exploitability-policy-healthcare-v1.json"),
-    "social": Path("rules/exploitability-policy-social-v1.json"),
+    "default": DEFAULT_POLICY_PATH,
+    "finance": DEFAULT_POLICY_FINANCE_PATH,
+    "healthcare": DEFAULT_POLICY_HEALTHCARE_PATH,
+    "social": DEFAULT_POLICY_SOCIAL_PATH,
 }
 
 
@@ -34,14 +43,26 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--workflow",
         type=Path,
-        default=Path("workflows/maestroid.workflow.json"),
+        default=DEFAULT_WORKFLOW_PATH,
         help="Workflow JSON path",
     )
     parser.add_argument(
         "--schema",
         type=Path,
-        default=Path("schemas/findings.schema.json"),
+        default=DEFAULT_SCHEMA_PATH,
         help="Findings schema path",
+    )
+    parser.add_argument(
+        "--rule-pack",
+        type=Path,
+        default=None,
+        help="Override the canonical static rule pack JSON path for rule-engine",
+    )
+    parser.add_argument(
+        "--rule-family",
+        action="append",
+        default=None,
+        help="Enable one or more static rule families from rules/families for rule-engine (repeatable)",
     )
     parser.add_argument(
         "--exploitability-policy",
@@ -80,11 +101,16 @@ def main() -> None:
     args = _parse_args()
     strict_tools = args.strict_tools or os.getenv("MAESTROID_STRICT_TOOLS", "0") == "1"
     policy_path = _resolve_exploitability_policy_path(args.exploitability_policy, args.profile)
+    workflow_path = _resolve_cli_path(args.workflow)
+    schema_path = _resolve_cli_path(args.schema)
+    rule_pack_path = _resolve_cli_path(args.rule_pack) if args.rule_pack is not None else None
     config = RunConfig(
         apk_path=args.apk,
         output_dir=args.output_dir,
-        workflow_path=args.workflow,
-        schema_path=args.schema,
+        workflow_path=workflow_path,
+        schema_path=schema_path,
+        rule_pack_path=rule_pack_path,
+        static_rule_families=tuple(args.rule_family) if args.rule_family else None,
         exploitability_profile=args.profile,
         exploitability_policy_path=policy_path,
         enable_dataflow=args.enable_dataflow,
@@ -173,8 +199,23 @@ def main() -> None:
 
 def _resolve_exploitability_policy_path(explicit_path: Path | None, profile: str) -> Path:
     if explicit_path is not None:
-        return explicit_path
+        return _resolve_cli_path(explicit_path)
     return PROFILE_TO_POLICY.get(profile, PROFILE_TO_POLICY["default"])
+
+
+def _resolve_cli_path(path: Path) -> Path:
+    if path.is_absolute():
+        return path
+
+    cwd_candidate = Path.cwd() / path
+    if cwd_candidate.exists():
+        return cwd_candidate.resolve()
+
+    repo_candidate = REPO_ROOT / path
+    if repo_candidate.exists():
+        return repo_candidate.resolve()
+
+    return cwd_candidate.resolve()
 
 
 def _validate_schema(instance: dict, schema: dict) -> None:

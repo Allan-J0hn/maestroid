@@ -1,0 +1,55 @@
+{
+  "family_id": "crypto-randomness",
+  "version": "1.0.0",
+  "source_ruleset": "rules/rule-pack-v1.json",
+  "rules": [
+    {
+      "rule_id": "MST-CRYPTO-001",
+      "title": "Weak digest algorithm usage",
+      "scope": "code",
+      "pattern": "MessageDigest\\.getInstance\\s*\\(\\s*\\\"(MD5|SHA-1)\\\"\\s*\\)",
+      "category": "crypto",
+      "severity": "high",
+      "confidence": 0.92,
+      "owasp": {
+        "masvs": ["MASVS-CRYPTO"],
+        "maswe": ["MASWE-0013"],
+        "mobile_top10": ["M5"],
+        "cwe": ["CWE-327"]
+      },
+      "remediation": "Use SHA-256 or stronger approved algorithms."
+    },
+    {
+      "rule_id": "MST-CRYPTO-002",
+      "title": "Insecure cipher mode usage",
+      "scope": "code",
+      "pattern": "Cipher\\.getInstance\\s*\\(\\s*\\\"AES/ECB",
+      "category": "crypto",
+      "severity": "high",
+      "confidence": 0.88,
+      "owasp": {
+        "masvs": ["MASVS-CRYPTO"],
+        "maswe": ["MASWE-0020"],
+        "mobile_top10": ["M5"],
+        "cwe": ["CWE-327"]
+      },
+      "remediation": "Use authenticated encryption modes such as AES-GCM."
+    },
+    {
+      "rule_id": "MST-RANDOM-001",
+      "title": "Potential weak random number usage",
+      "scope": "code",
+      "pattern": "new\\s+Random\\s*\\(",
+      "category": "crypto",
+      "severity": "medium",
+      "confidence": 0.72,
+      "owasp": {
+        "masvs": ["MASVS-CRYPTO"],
+        "maswe": ["MASWE-0011"],
+        "mobile_top10": ["M5"],
+        "cwe": ["CWE-338"]
+      },
+      "remediation": "Use SecureRandom for security-sensitive values."
+    }
+  ]
+}

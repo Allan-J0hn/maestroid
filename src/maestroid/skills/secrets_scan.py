@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import importlib
 import importlib.metadata
 import json
@@ -8,8 +7,12 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from typing import cast
 
-from maestroid.models import SkillResult
+from maestroid.analysis import AnalysisBundle
+from maestroid.detectors import DetectorFamily, DetectorRuntime, build_secrets_registry
+from maestroid.detectors.contracts import SecretPatternMatch
+from maestroid.models import SecretMatch, SecretsScanPayload, SkillResult
 from maestroid.skills.base import Skill, SkillMeta
 
 
@@ -26,81 +29,52 @@ class SecretsScanSkill(Skill):
 
     def run(self, context) -> SkillResult:
         source_root = Path(context.payloads.get("decompile-analysis", {}).get("source_root", ""))
-        findings = []
+        bundle = AnalysisBundle.from_context(context)
+        runtime = DetectorRuntime(build_secrets_registry())
+        execution = runtime.run_family(bundle, DetectorFamily.SECRETS)
+        matches: list[SecretMatch] = [self._to_secret_match(match) for match in execution.matches]
         tooling: dict[str, dict] = {}
 
-        secret_rules = [
-            {
-                "rule_id": "MST-SECRET-001",
-                "title": "Potential hardcoded credential",
-                "pattern": re.compile(r"(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*['\"][^'\"]{8,}['\"]"),
-                "severity": "high",
-                "confidence": 0.82,
-                "cwe": ["CWE-798"],
-            },
-            {
-                "rule_id": "MST-SECRET-002",
-                "title": "Potential AWS access key",
-                "pattern": re.compile(r"AKIA[0-9A-Z]{16}"),
-                "severity": "high",
-                "confidence": 0.95,
-                "cwe": ["CWE-798"],
-            },
-            {
-                "rule_id": "MST-SECRET-003",
-                "title": "Potential private key material",
-                "pattern": re.compile(r"-----BEGIN (RSA|EC|DSA|OPENSSH) PRIVATE KEY-----"),
-                "severity": "critical",
-                "confidence": 0.98,
-                "cwe": ["CWE-321"],
-            },
-        ]
-
-        source_files = []
-        if source_root.exists():
-            source_files = sorted(
-                [path for path in source_root.rglob("*") if path.is_file() and path.suffix in {".java", ".kt", ".xml", ".txt", ".properties"}]
-            )
-
-        for source_file in source_files:
-            rel_path = str(source_file.relative_to(source_root))
-            class_name = ".".join(source_file.relative_to(source_root).with_suffix("").parts)
-            lines = source_file.read_text(encoding="utf-8", errors="ignore").splitlines()
-            for line_number, line in enumerate(lines, start=1):
-                for rule in secret_rules:
-                    if not rule["pattern"].search(line):
-                        continue
-                    findings.append(
-                        self._build_finding(
-                            context=context,
-                            rule=rule,
-                            rel_path=rel_path,
-                            class_name=class_name,
-                            line_number=line_number,
-                            snippet=line.strip()[:300],
-                        )
-                    )
-
         if self.enable_obfuscan and source_root.exists():
-            obfuscan_findings, obfuscan_tooling = self._run_obfuscan(source_root, context)
-            findings.extend(obfuscan_findings)
+            obfuscan_matches, obfuscan_tooling = self._run_obfuscan(source_root, context)
+            matches.extend(obfuscan_matches)
             tooling["obfuscan"] = obfuscan_tooling
 
-        findings = self._dedupe_findings(findings)
+        matches = self._dedupe_matches(matches)
 
-        payload = {
-            "findings": findings,
+        payload: SecretsScanPayload = {
+            "matches": matches,
             "ruleset": "baseline-secrets-v2",
             "notes": "Deterministic regex-based secrets scanner with optional apk-obfuscan enrichment.",
             "tooling": tooling,
         }
         return SkillResult(
-            status="success" if source_files else "partial",
+            status="success" if bundle.text_inventory.files else "partial",
             structured_payload=payload,
             meta=self._meta("secrets-scan-regex+obfuscan-v1"),
         )
 
-    def _run_obfuscan(self, source_root: Path, context) -> tuple[list[dict], dict]:
+    def _to_secret_match(self, match: SecretPatternMatch) -> SecretMatch:
+        location = match["primary_location"]
+        return {
+            "title": match["title"],
+            "description": match["description"],
+            "severity": match["severity"],
+            "confidence": match["confidence"],
+            "rule_id": match["rule_id"],
+            "file_path": location["file_path"],
+            "class_name": location["class_name"],
+            "line_number": location["line_start"],
+            "snippet": match["snippet"],
+            "owasp": cast(dict[str, list[str]], match["owasp"]),
+            "remediation_summary": match["remediation_summary"],
+            "remediation_steps": list(match["remediation_steps"]),
+            "artifact_id": match["artifact_id"],
+            "engine_version": match["engine_version"],
+            "evidence_summary": match["evidence_summary"],
+        }
+
+    def _run_obfuscan(self, source_root: Path, context) -> tuple[list[SecretMatch], dict]:
         module_findings, module_tooling = self._run_obfuscan_module(source_root, context)
         if module_tooling is not None:
             return module_findings, module_tooling
@@ -154,8 +128,8 @@ class SecretsScanSkill(Skill):
             }
 
         parsed = self._parse_obfuscan_payload(output)
-        findings = [self._obfuscan_to_finding(context, item) for item in parsed]
-        return findings, {
+        matches = [self._obfuscan_to_match(context, item) for item in parsed]
+        return matches, {
             "binary": resolved,
             "command": command,
             "executed": True,
@@ -163,10 +137,10 @@ class SecretsScanSkill(Skill):
             "integration": "cli",
             "returncode": completed.returncode,
             "raw_findings": len(parsed),
-            "normalized_findings": len(findings),
+            "normalized_findings": len(matches),
         }
 
-    def _run_obfuscan_module(self, source_root: Path, context) -> tuple[list[dict], dict | None]:
+    def _run_obfuscan_module(self, source_root: Path, context) -> tuple[list[SecretMatch], dict | None]:
         module_names = ["apk_obfuscan", "obfuscan"]
         for module_name in module_names:
             try:
@@ -185,9 +159,9 @@ class SecretsScanSkill(Skill):
             try:
                 payload = self._execute_obfuscan_module(module, source_root)
                 parsed = self._parse_obfuscan_payload(payload)
-                findings = [self._obfuscan_to_finding(context, item) for item in parsed]
+                matches = [self._obfuscan_to_match(context, item) for item in parsed]
                 module_version = self._resolve_module_version(module_name, module)
-                return findings, {
+                return matches, {
                     "module": module_name,
                     "module_version": module_version,
                     "module_file": getattr(module, "__file__", None),
@@ -195,7 +169,7 @@ class SecretsScanSkill(Skill):
                     "status": "success",
                     "integration": "python-module",
                     "raw_findings": len(parsed),
-                    "normalized_findings": len(findings),
+                    "normalized_findings": len(matches),
                 }
             except Exception as exc:
                 return [], {
@@ -280,7 +254,7 @@ class SecretsScanSkill(Skill):
                     return [item for item in value if isinstance(item, dict)]
         return []
 
-    def _obfuscan_to_finding(self, context, item: dict) -> dict:
+    def _obfuscan_to_match(self, context, item: dict) -> SecretMatch:
         rel_path = str(item.get("file") or item.get("path") or "unknown")
         line_number = int(item.get("line") or item.get("line_start") or 1)
         secret_type = str(item.get("type") or item.get("secret_type") or "potential-secret")
@@ -289,65 +263,31 @@ class SecretsScanSkill(Skill):
         severity = "high" if confidence >= 0.85 else "medium" if confidence >= 0.65 else "low"
 
         class_name = ".".join(Path(rel_path).with_suffix("").parts) if rel_path != "unknown" else "unknown"
-        seed = f"OBS-{secret_type}:{rel_path}:{line_number}:{snippet}"
-        finding_id = f"secret-{hashlib.sha1(seed.encode('utf-8')).hexdigest()[:12]}"
-
         return {
-            "finding_id": finding_id,
             "title": f"Potential hardcoded secret ({secret_type})",
             "description": f"apk-obfuscan detected potential secret of type {secret_type}.",
-            "category": "hardcoded-secrets",
             "severity": severity,
             "confidence": confidence,
-            "risk_score": 0.0,
-            "detector": {
-                "tool": "secrets-scan",
-                "rule_id": f"OBS-SECRET-{secret_type.upper().replace('-', '_')}",
-                "deterministic": True,
-                "engine_version": "0.2.0",
-            },
-            "component": {
-                "name": class_name,
-                "type": "code",
-            },
-            "location": {
-                "file_path": rel_path,
-                "class_name": class_name,
-                "method_name": "unknown",
-                "line_start": line_number,
-                "line_end": line_number,
-            },
-            "evidence": {
-                "summary": f"apk-obfuscan matched {secret_type} pattern.",
-                "code_snippet": snippet,
-                "artifact_refs": ["artifact:obfuscan-secrets:raw"],
-            },
+            "rule_id": f"OBS-SECRET-{secret_type.upper().replace('-', '_')}",
+            "file_path": rel_path,
+            "class_name": class_name,
+            "line_number": line_number,
+            "snippet": snippet,
             "owasp": {
                 "masvs": ["MASVS-STORAGE"],
                 "maswe": ["MASWE-0005"],
                 "mobile_top10": ["M2"],
                 "cwe": ["CWE-798"],
             },
-            "llm_assist": {
-                "used": False,
-                "operations": [],
-                "notes": "",
-            },
-            "remediation": {
-                "summary": "Move secrets out of client code and rotate any exposed credentials.",
-                "steps": [
-                    "Remove hardcoded secret from app code/resources.",
-                    "Retrieve credentials from a secure backend at runtime.",
-                    "Rotate potentially exposed tokens or keys.",
-                ],
-                "references": ["https://mas.owasp.org/"],
-            },
-            "provenance": {
-                "run_id": context.run_id,
-                "skill": "secrets-scan",
-                "artifact_id": "artifact:obfuscan-secrets:raw",
-                "parent_artifacts": [],
-            },
+            "remediation_summary": "Move secrets out of client code and rotate any exposed credentials.",
+            "remediation_steps": [
+                "Remove hardcoded secret from app code/resources.",
+                "Retrieve credentials from a secure backend at runtime.",
+                "Rotate potentially exposed tokens or keys.",
+            ],
+            "artifact_id": "artifact:obfuscan-secrets:raw",
+            "engine_version": "0.2.0",
+            "evidence_summary": f"apk-obfuscan matched {secret_type} pattern.",
         }
 
     def _normalize_confidence(self, value) -> float:
@@ -368,94 +308,26 @@ class SecretsScanSkill(Skill):
                 return 0.75
         return 0.75
 
-    def _dedupe_findings(self, findings: list[dict]) -> list[dict]:
-        deduped: dict[tuple[str, str, int], dict] = {}
-        for finding in findings:
-            location = finding.get("location", {})
+    def _dedupe_matches(self, matches: list[SecretMatch]) -> list[SecretMatch]:
+        deduped: dict[tuple[str, str, int], SecretMatch] = {}
+        for match in matches:
             key = (
-                str(finding.get("title", "")),
-                str(location.get("file_path", "")),
-                int(location.get("line_start", 1)),
+                str(match.get("title", "")),
+                str(match.get("file_path", "")),
+                int(match.get("line_number", 1)),
             )
             existing = deduped.get(key)
             if existing is None:
-                deduped[key] = finding
+                deduped[key] = match
                 continue
-            if float(finding.get("confidence", 0.0)) > float(existing.get("confidence", 0.0)):
-                deduped[key] = finding
+            if float(match.get("confidence", 0.0)) > float(existing.get("confidence", 0.0)):
+                deduped[key] = match
         return sorted(
             deduped.values(),
             key=lambda item: (
-                str(item.get("location", {}).get("file_path", "")),
-                int(item.get("location", {}).get("line_start", 1)),
+                str(item.get("file_path", "")),
+                int(item.get("line_number", 1)),
                 str(item.get("title", "")),
             ),
         )
 
-    def _build_finding(
-        self,
-        context,
-        rule: dict,
-        rel_path: str,
-        class_name: str,
-        line_number: int,
-        snippet: str,
-    ) -> dict:
-        seed = f"{rule['rule_id']}:{rel_path}:{line_number}:{snippet}"
-        finding_id = f"secret-{hashlib.sha1(seed.encode('utf-8')).hexdigest()[:12]}"
-        return {
-            "finding_id": finding_id,
-            "title": rule["title"],
-            "description": rule["title"],
-            "category": "hardcoded-secrets",
-            "severity": rule["severity"],
-            "confidence": rule["confidence"],
-            "risk_score": 0.0,
-            "detector": {
-                "tool": "secrets-scan",
-                "rule_id": rule["rule_id"],
-                "deterministic": True,
-                "engine_version": "0.2.0",
-            },
-            "component": {
-                "name": class_name,
-                "type": "code",
-            },
-            "location": {
-                "file_path": rel_path,
-                "class_name": class_name,
-                "method_name": "unknown",
-                "line_start": line_number,
-                "line_end": line_number,
-            },
-            "evidence": {
-                "summary": f"Pattern matched for {rule['rule_id']}.",
-                "code_snippet": snippet,
-                "artifact_refs": ["artifact:secrets-scan:raw"],
-            },
-            "owasp": {
-                "masvs": ["MASVS-STORAGE"],
-                "maswe": ["MASWE-0005"],
-                "mobile_top10": ["M2"],
-                "cwe": rule["cwe"],
-            },
-            "llm_assist": {
-                "used": False,
-                "operations": [],
-                "notes": "",
-            },
-            "remediation": {
-                "summary": "Move secrets to a secure backend or runtime provisioning mechanism.",
-                "steps": [
-                    "Remove hardcoded secret from source/bundle.",
-                    "Rotate potentially exposed credentials.",
-                ],
-                "references": ["https://mas.owasp.org/"],
-            },
-            "provenance": {
-                "run_id": context.run_id,
-                "skill": "secrets-scan",
-                "artifact_id": "artifact:secrets-scan:raw",
-                "parent_artifacts": [],
-            },
-        }

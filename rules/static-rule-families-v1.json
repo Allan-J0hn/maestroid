@@ -1,0 +1,160 @@
+{
+  "version": "1.0.0",
+  "default_rule_pack": "rules/rule-pack-v1.json",
+  "generated_rule_pack": {
+    "pack_id": "baseline-mobile-static-v1",
+    "version": "1.0.0"
+  },
+  "description": "Static rule family layout and coverage matrix for broad Android security rule development.",
+  "families": [
+    {
+      "family_id": "webview-browser",
+      "title": "WebView And Browser Surfaces",
+      "status": "active",
+      "maturity": "baseline",
+      "description": "Browser-embedded surfaces, JavaScript enablement, and JavaScript bridge exposure.",
+      "implemented_rule_ids": [
+        "MST-WEBVIEW-001",
+        "MST-WEBVIEW-002"
+      ],
+      "planned_capabilities": [
+        "untrusted_load_url_context",
+        "file_scheme_exposure",
+        "webview_mixed_content"
+      ]
+    },
+    {
+      "family_id": "crypto-randomness",
+      "title": "Crypto And Randomness",
+      "status": "active",
+      "maturity": "baseline",
+      "description": "Weak digests, insecure cipher modes, and weak randomness patterns.",
+      "implemented_rule_ids": [
+        "MST-CRYPTO-001",
+        "MST-CRYPTO-002",
+        "MST-RANDOM-001"
+      ],
+      "planned_capabilities": [
+        "static_iv_detection",
+        "keystore_misuse",
+        "custom_crypto_anti_patterns"
+      ]
+    },
+    {
+      "family_id": "storage-secrets",
+      "title": "Storage And Secrets",
+      "status": "active",
+      "maturity": "baseline",
+      "description": "Hardcoded secrets, private key material, and insecure file exposure patterns.",
+      "implemented_rule_ids": [
+        "MST-FILE-001",
+        "MST-SECRET-001",
+        "MST-SECRET-002",
+        "MST-SECRET-003"
+      ],
+      "planned_capabilities": [
+        "shared_prefs_plaintext",
+        "external_storage_sensitive_write",
+        "provider_backed_file_leakage"
+      ]
+    },
+    {
+      "family_id": "privacy-logging",
+      "title": "Privacy And Logging",
+      "status": "active",
+      "maturity": "baseline",
+      "description": "Sensitive data logging and privacy-relevant static signals.",
+      "implemented_rule_ids": [
+        "MST-LOG-001"
+      ],
+      "planned_capabilities": [
+        "pii_logging_context",
+        "analytics_payload_leakage",
+        "debug_only_logging_controls"
+      ]
+    },
+    {
+      "family_id": "network-trust",
+      "title": "Network Trust And Transport",
+      "status": "active",
+      "maturity": "baseline",
+      "description": "Cleartext transport and permissive trust validation patterns.",
+      "implemented_rule_ids": [
+        "MST-NET-001",
+        "MST-SSL-001"
+      ],
+      "planned_capabilities": [
+        "hostname_verifier_misuse",
+        "pinning_bypass_indicators",
+        "custom_tls_stack_review"
+      ]
+    },
+    {
+      "family_id": "component-exposure",
+      "title": "Component Exposure And ICC",
+      "status": "active",
+      "maturity": "baseline",
+      "description": "Exported components without appropriate protection and future ICC misuse rules.",
+      "implemented_rule_ids": [
+        "MST-EXPORT-001"
+      ],
+      "planned_capabilities": [
+        "intent_extra_trust_misuse",
+        "pending_intent_mutability",
+        "broadcast_receiver_injection"
+      ]
+    },
+    {
+      "family_id": "providers-files",
+      "title": "Providers And File Boundaries",
+      "status": "planned",
+      "maturity": "planned",
+      "description": "Content provider authority misuse, path permissions, and FileProvider risk patterns.",
+      "implemented_rule_ids": [],
+      "planned_capabilities": [
+        "provider_path_permission_bypass",
+        "broad_authority_exposure",
+        "fileprovider_path_trust"
+      ]
+    },
+    {
+      "family_id": "auth-session",
+      "title": "Auth And Session Handling",
+      "status": "planned",
+      "maturity": "planned",
+      "description": "Token persistence, auth material handling, and session-management anti-patterns.",
+      "implemented_rule_ids": [],
+      "planned_capabilities": [
+        "token_persistence_plaintext",
+        "refresh_token_exposure",
+        "embedded_auth_material"
+      ]
+    },
+    {
+      "family_id": "sdk-privacy",
+      "title": "SDK And Privacy Collection",
+      "status": "planned",
+      "maturity": "planned",
+      "description": "Third-party SDK data collection and privacy-relevant configuration patterns.",
+      "implemented_rule_ids": [],
+      "planned_capabilities": [
+        "telemetry_sdk_sensitive_payloads",
+        "third_party_exfiltration_markers",
+        "advertising_identifier_misuse"
+      ]
+    },
+    {
+      "family_id": "native-dynamic-loading",
+      "title": "Native And Dynamic Loading",
+      "status": "planned",
+      "maturity": "planned",
+      "description": "Dynamic code loading, reflection-heavy entry points, and native bridge indicators.",
+      "implemented_rule_ids": [],
+      "planned_capabilities": [
+        "dexclassloader_usage",
+        "reflection_dispatch_hotspots",
+        "jni_native_loading_indicators"
+      ]
+    }
+  ]
+}

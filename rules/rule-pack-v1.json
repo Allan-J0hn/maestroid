@@ -11,10 +11,18 @@
       "severity": "medium",
       "confidence": 0.85,
       "owasp": {
-        "masvs": ["MASVS-PLATFORM"],
-        "maswe": ["MASWE-0030"],
-        "mobile_top10": ["M1"],
-        "cwe": ["CWE-79"]
+        "masvs": [
+          "MASVS-PLATFORM"
+        ],
+        "maswe": [
+          "MASWE-0030"
+        ],
+        "mobile_top10": [
+          "M1"
+        ],
+        "cwe": [
+          "CWE-79"
+        ]
       },
       "remediation": "Disable JavaScript unless strictly required and constrain content sources."
     },
@@ -27,10 +35,18 @@
       "severity": "high",
       "confidence": 0.9,
       "owasp": {
-        "masvs": ["MASVS-PLATFORM"],
-        "maswe": ["MASWE-0031"],
-        "mobile_top10": ["M1"],
-        "cwe": ["CWE-749"]
+        "masvs": [
+          "MASVS-PLATFORM"
+        ],
+        "maswe": [
+          "MASWE-0031"
+        ],
+        "mobile_top10": [
+          "M1"
+        ],
+        "cwe": [
+          "CWE-749"
+        ]
       },
       "remediation": "Avoid exposing Java interfaces to untrusted WebView content."
     },
@@ -43,10 +59,18 @@
       "severity": "high",
       "confidence": 0.92,
       "owasp": {
-        "masvs": ["MASVS-CRYPTO"],
-        "maswe": ["MASWE-0013"],
-        "mobile_top10": ["M5"],
-        "cwe": ["CWE-327"]
+        "masvs": [
+          "MASVS-CRYPTO"
+        ],
+        "maswe": [
+          "MASWE-0013"
+        ],
+        "mobile_top10": [
+          "M5"
+        ],
+        "cwe": [
+          "CWE-327"
+        ]
       },
       "remediation": "Use SHA-256 or stronger approved algorithms."
     },
@@ -59,10 +83,18 @@
       "severity": "high",
       "confidence": 0.88,
       "owasp": {
-        "masvs": ["MASVS-CRYPTO"],
-        "maswe": ["MASWE-0020"],
-        "mobile_top10": ["M5"],
-        "cwe": ["CWE-327"]
+        "masvs": [
+          "MASVS-CRYPTO"
+        ],
+        "maswe": [
+          "MASWE-0020"
+        ],
+        "mobile_top10": [
+          "M5"
+        ],
+        "cwe": [
+          "CWE-327"
+        ]
       },
       "remediation": "Use authenticated encryption modes such as AES-GCM."
     },
@@ -75,10 +107,18 @@
       "severity": "medium",
       "confidence": 0.72,
       "owasp": {
-        "masvs": ["MASVS-CRYPTO"],
-        "maswe": ["MASWE-0011"],
-        "mobile_top10": ["M5"],
-        "cwe": ["CWE-338"]
+        "masvs": [
+          "MASVS-CRYPTO"
+        ],
+        "maswe": [
+          "MASWE-0011"
+        ],
+        "mobile_top10": [
+          "M5"
+        ],
+        "cwe": [
+          "CWE-338"
+        ]
       },
       "remediation": "Use SecureRandom for security-sensitive values."
     },
@@ -91,10 +131,18 @@
       "severity": "high",
       "confidence": 0.88,
       "owasp": {
-        "masvs": ["MASVS-STORAGE"],
-        "maswe": ["MASWE-0007"],
-        "mobile_top10": ["M2"],
-        "cwe": ["CWE-732"]
+        "masvs": [
+          "MASVS-STORAGE"
+        ],
+        "maswe": [
+          "MASWE-0007"
+        ],
+        "mobile_top10": [
+          "M2"
+        ],
+        "cwe": [
+          "CWE-732"
+        ]
       },
       "remediation": "Use app-private storage and scoped permissions."
     },
@@ -103,17 +151,50 @@
       "title": "Potential sensitive logging",
       "scope": "code",
       "pattern": "Log\\.(d|i|v|w|e)\\s*\\(.*(password|token|secret)",
-      "flags": ["IGNORECASE"],
+      "flags": [
+        "IGNORECASE"
+      ],
       "category": "privacy",
       "severity": "medium",
       "confidence": 0.7,
       "owasp": {
-        "masvs": ["MASVS-PRIVACY"],
-        "maswe": ["MASWE-0001"],
-        "mobile_top10": ["M2"],
-        "cwe": ["CWE-532"]
+        "masvs": [
+          "MASVS-PRIVACY"
+        ],
+        "maswe": [
+          "MASWE-0001"
+        ],
+        "mobile_top10": [
+          "M2"
+        ],
+        "cwe": [
+          "CWE-532"
+        ]
       },
       "remediation": "Avoid logging sensitive data in production builds."
+    },
+    {
+      "rule_id": "MST-NET-001",
+      "title": "Cleartext traffic permitted",
+      "scope": "manifest",
+      "category": "network-security",
+      "severity": "medium",
+      "confidence": 0.9,
+      "owasp": {
+        "masvs": [
+          "MASVS-NETWORK"
+        ],
+        "maswe": [
+          "MASWE-0050"
+        ],
+        "mobile_top10": [
+          "M5"
+        ],
+        "cwe": [
+          "CWE-319"
+        ]
+      },
+      "remediation": "Disable cleartext traffic and use TLS for all endpoints."
     },
     {
       "rule_id": "MST-SSL-001",
@@ -124,27 +205,20 @@
       "severity": "high",
       "confidence": 0.78,
       "owasp": {
-        "masvs": ["MASVS-NETWORK"],
-        "maswe": ["MASWE-0052"],
-        "mobile_top10": ["M5"],
-        "cwe": ["CWE-295"]
+        "masvs": [
+          "MASVS-NETWORK"
+        ],
+        "maswe": [
+          "MASWE-0052"
+        ],
+        "mobile_top10": [
+          "M5"
+        ],
+        "cwe": [
+          "CWE-295"
+        ]
       },
       "remediation": "Use default trust validation and avoid permissive trust managers."
-    },
-    {
-      "rule_id": "MST-NET-001",
-      "title": "Cleartext traffic permitted",
-      "scope": "manifest",
-      "category": "network-security",
-      "severity": "medium",
-      "confidence": 0.9,
-      "owasp": {
-        "masvs": ["MASVS-NETWORK"],
-        "maswe": ["MASWE-0050"],
-        "mobile_top10": ["M5"],
-        "cwe": ["CWE-319"]
-      },
-      "remediation": "Disable cleartext traffic and use TLS for all endpoints."
     },
     {
       "rule_id": "MST-EXPORT-001",
@@ -154,10 +228,18 @@
       "severity": "high",
       "confidence": 0.86,
       "owasp": {
-        "masvs": ["MASVS-PLATFORM"],
-        "maswe": ["MASWE-0064"],
-        "mobile_top10": ["M1"],
-        "cwe": ["CWE-926"]
+        "masvs": [
+          "MASVS-PLATFORM"
+        ],
+        "maswe": [
+          "MASWE-0064"
+        ],
+        "mobile_top10": [
+          "M1"
+        ],
+        "cwe": [
+          "CWE-926"
+        ]
       },
       "remediation": "Set explicit permission or disable export unless required."
     }

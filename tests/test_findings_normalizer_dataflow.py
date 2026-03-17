@@ -18,8 +18,42 @@ def _make_context(workspace: Path) -> RunContext:
     )
 
 
+def _seed_required_payloads(context: RunContext) -> None:
+    context.payloads["rule-engine"] = {
+        "matches": [],
+        "ruleset": "rule-pack-v1",
+    }
+    context.payloads["secrets-scan"] = {
+        "matches": [],
+        "ruleset": "secrets-pack-v1",
+        "notes": "",
+        "tooling": {},
+    }
+    context.payloads["manifest-analysis"] = {
+        "exported_components": [],
+        "component_details": [],
+        "intent_filters": [],
+        "deep_links": [],
+        "custom_permissions": [],
+        "provider_authorities": [],
+        "file_provider": None,
+        "queries_visibility": [],
+        "cleartext_traffic_permitted": None,
+        "network_security_config": None,
+        "provenance": {
+            "source": "androidmanifest.xml",
+            "confidence": "high",
+            "mismatch": False,
+        },
+        "warnings": [],
+        "notes": "",
+        "tooling": {},
+    }
+
+
 def test_findings_normalizer_includes_dataflow_findings(tmp_path: Path) -> None:
     context = _make_context(tmp_path)
+    _seed_required_payloads(context)
     context.payloads["dataflow-analysis"] = {
         "flows": [
             {
@@ -54,6 +88,7 @@ def test_findings_normalizer_includes_dataflow_findings(tmp_path: Path) -> None:
 
 def test_findings_normalizer_dataflow_fallback_location(tmp_path: Path) -> None:
     context = _make_context(tmp_path)
+    _seed_required_payloads(context)
     context.payloads["dataflow-analysis"] = {
         "flows": [
             {

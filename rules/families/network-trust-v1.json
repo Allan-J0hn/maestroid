@@ -1,0 +1,38 @@
+{
+  "family_id": "network-trust",
+  "version": "1.0.0",
+  "source_ruleset": "rules/rule-pack-v1.json",
+  "rules": [
+    {
+      "rule_id": "MST-SSL-001",
+      "title": "Potential insecure trust manager override",
+      "scope": "code",
+      "pattern": "checkServerTrusted\\s*\\(",
+      "category": "network-security",
+      "severity": "high",
+      "confidence": 0.78,
+      "owasp": {
+        "masvs": ["MASVS-NETWORK"],
+        "maswe": ["MASWE-0052"],
+        "mobile_top10": ["M5"],
+        "cwe": ["CWE-295"]
+      },
+      "remediation": "Use default trust validation and avoid permissive trust managers."
+    },
+    {
+      "rule_id": "MST-NET-001",
+      "title": "Cleartext traffic permitted",
+      "scope": "manifest",
+      "category": "network-security",
+      "severity": "medium",
+      "confidence": 0.9,
+      "owasp": {
+        "masvs": ["MASVS-NETWORK"],
+        "maswe": ["MASWE-0050"],
+        "mobile_top10": ["M5"],
+        "cwe": ["CWE-319"]
+      },
+      "remediation": "Disable cleartext traffic and use TLS for all endpoints."
+    }
+  ]
+}

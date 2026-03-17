@@ -1,0 +1,24 @@
+{
+  "family_id": "privacy-logging",
+  "version": "1.0.0",
+  "source_ruleset": "rules/rule-pack-v1.json",
+  "rules": [
+    {
+      "rule_id": "MST-LOG-001",
+      "title": "Potential sensitive logging",
+      "scope": "code",
+      "pattern": "Log\\.(d|i|v|w|e)\\s*\\(.*(password|token|secret)",
+      "flags": ["IGNORECASE"],
+      "category": "privacy",
+      "severity": "medium",
+      "confidence": 0.7,
+      "owasp": {
+        "masvs": ["MASVS-PRIVACY"],
+        "maswe": ["MASWE-0001"],
+        "mobile_top10": ["M2"],
+        "cwe": ["CWE-532"]
+      },
+      "remediation": "Avoid logging sensitive data in production builds."
+    }
+  ]
+}

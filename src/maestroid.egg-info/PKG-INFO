@@ -82,6 +82,14 @@ Activate for interactive development:
 source .venv/bin/activate
 ```
 
+Reinstall the editable CLI after dependency or entrypoint changes:
+
+```bash
+make reinstall
+```
+
+Because the package is installed in editable mode, most Python source edits do not require reinstalling. Use `make reinstall` when you change packaging metadata, entrypoints, or dependencies.
+
 Run deterministic replay test:
 
 ```bash
@@ -176,6 +184,14 @@ cp tools.env.example tools.env
   ```bash
   maestroid /path/to/app.apk --output-dir ./out
   ```
+
+  Equivalent module entrypoint:
+
+  ```bash
+  python -m maestroid /path/to/app.apk --output-dir ./out
+  ```
+
+  You can run either command from outside the repository root. Built-in workflow, schema, and policy paths are resolved relative to the installed maestroid checkout when not overridden.
 
 3. Optional dataflow stage:
 

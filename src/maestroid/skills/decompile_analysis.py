@@ -5,7 +5,7 @@ import subprocess
 import os
 from pathlib import Path
 
-from maestroid.models import SkillResult
+from maestroid.models import DecompileAnalysisPayload, SkillResult
 from maestroid.skills.base import Skill, SkillMeta
 
 
@@ -26,7 +26,7 @@ class DecompileAnalysisSkill(Skill):
         jadx_version = self._get_jadx_version(jadx_bin)
 
         if context.strict_tools and jadx_version and "dev" in jadx_version.lower():
-            payload = {
+            payload: DecompileAnalysisPayload = {
                 "decompiler": "jadx",
                 "status": "failed_policy",
                 "source_root": str(source_root),
@@ -75,7 +75,7 @@ class DecompileAnalysisSkill(Skill):
                 status = "partial"
 
         source_index = self._build_source_index(source_root)
-        payload = {
+        payload: DecompileAnalysisPayload = {
             "decompiler": "jadx",
             "status": "executed" if status == "success" else "partial",
             "source_root": str(source_root),

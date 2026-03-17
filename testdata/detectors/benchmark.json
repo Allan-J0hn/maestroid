@@ -1,0 +1,172 @@
+{
+  "manifest_version": "1.0.0",
+  "description": "Fixture-driven detector-family benchmark manifest for raw detector match evaluation",
+  "matching": {
+    "strategy": "rule_id+location",
+    "location_fields": [
+      "file_path",
+      "class_name",
+      "line_start"
+    ]
+  },
+  "cases": [
+    {
+      "id": "patterns-webview-positive",
+      "family": "patterns",
+      "fixture_dir": "testdata/detectors/patterns/webview-positive",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": false,
+        "exported_components": []
+      },
+      "expected": {
+        "matches": [
+          {
+            "rule_id": "MST-WEBVIEW-001",
+            "file_path": "com/example/app/WebActivity.java",
+            "class_name": "com.example.app.WebActivity",
+            "line_start": 3,
+            "ownership": "first_party"
+          },
+          {
+            "rule_id": "MST-WEBVIEW-002",
+            "file_path": "com/example/app/WebActivity.java",
+            "class_name": "com.example.app.WebActivity",
+            "line_start": 4,
+            "ownership": "first_party"
+          }
+        ]
+      }
+    },
+    {
+      "id": "patterns-clean-negative",
+      "family": "patterns",
+      "fixture_dir": "testdata/detectors/patterns/clean-negative",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": false,
+        "exported_components": []
+      },
+      "expected": {
+        "matches": []
+      }
+    },
+    {
+      "id": "secrets-aws-positive",
+      "family": "secrets",
+      "fixture_dir": "testdata/detectors/secrets/aws-positive",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": false,
+        "exported_components": []
+      },
+      "expected": {
+        "matches": [
+          {
+            "rule_id": "MST-SECRET-002",
+            "file_path": "com/example/app/Config.java",
+            "class_name": "com.example.app.Config",
+            "line_start": 2,
+            "ownership": "first_party"
+          }
+        ]
+      }
+    },
+    {
+      "id": "secrets-clean-negative",
+      "family": "secrets",
+      "fixture_dir": "testdata/detectors/secrets/clean-negative",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": false,
+        "exported_components": []
+      },
+      "expected": {
+        "matches": []
+      }
+    },
+    {
+      "id": "manifest-cleartext-positive",
+      "family": "manifest",
+      "fixture_dir": "testdata/detectors/manifest/cleartext-positive",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": true,
+        "exported_components": []
+      },
+      "expected": {
+        "matches": [
+          {
+            "rule_id": "MST-NET-001",
+            "file_path": "AndroidManifest.xml",
+            "class_name": "Application",
+            "line_start": 1,
+            "ownership": "first_party"
+          }
+        ]
+      }
+    },
+    {
+      "id": "manifest-exported-positive",
+      "family": "manifest",
+      "fixture_dir": "testdata/detectors/manifest/exported-positive",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": false,
+        "exported_components": [
+          {
+            "component_type": "activity",
+            "name": "com.example.app.ExportedActivity",
+            "exported": true,
+            "permission": null
+          }
+        ]
+      },
+      "expected": {
+        "matches": [
+          {
+            "rule_id": "MST-EXPORT-001",
+            "file_path": "AndroidManifest.xml",
+            "class_name": "com.example.app.ExportedActivity",
+            "line_start": 1,
+            "ownership": "first_party"
+          }
+        ]
+      }
+    },
+    {
+      "id": "manifest-clean-negative",
+      "family": "manifest",
+      "fixture_dir": "testdata/detectors/manifest/clean-negative",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": false,
+        "exported_components": [
+          {
+            "component_type": "activity",
+            "name": "com.example.app.InternalActivity",
+            "exported": false,
+            "permission": null
+          }
+        ]
+      },
+      "expected": {
+        "matches": []
+      }
+    }
+  ]
+}

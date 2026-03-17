@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, cast
 from pathlib import Path
 
-from maestroid.models import SkillResult
+from maestroid.models import DetectorFinding, Exploitability, FindingsNormalizerPayload, ManifestAnalysisPayload, RiskScorerPayload, ScoredFinding, SkillResult
 from maestroid.skills.base import Skill, SkillMeta
 
 
@@ -43,9 +43,12 @@ class RiskScorerSkill(Skill):
         self.policy = self._load_policy(policy_path)
 
     def run(self, context) -> SkillResult:
-        findings = context.payloads.get("findings-normalizer", {}).get("findings", [])
-        attack_surface = context.payloads.get("findings-normalizer", {}).get("attack_surface", {})
-        for finding in findings:
+        normalized_payload = cast(FindingsNormalizerPayload, context.payloads["findings-normalizer"])
+        detector_findings: list[DetectorFinding] = list(normalized_payload["findings"])
+        attack_surface: ManifestAnalysisPayload = normalized_payload["attack_surface"]
+
+        scored_findings: list[ScoredFinding] = []
+        for finding in detector_findings:
             severity = finding.get("severity", "info")
             confidence = self._clamp(float(finding.get("confidence", 0.0)), 0.0, 1.0)
             base = SEVERITY_TO_SCORE.get(severity, 1.0)
@@ -54,21 +57,24 @@ class RiskScorerSkill(Skill):
             baseline = base * max(0.1, confidence)
             risk_score = max(baseline, exploitability["score"])
 
-            finding["risk_score"] = round(self._clamp(risk_score, 0.0, 10.0), 2)
-            finding["exploitability"] = {
+            scored_finding = cast(ScoredFinding, dict(finding))
+            scored_finding["risk_score"] = round(self._clamp(risk_score, 0.0, 10.0), 2)
+            scored_finding["exploitability"] = cast(Exploitability, {
                 "score": round(exploitability["score"], 2),
                 "tier": exploitability["tier"],
                 "rationale": exploitability["rationale"],
                 "factors": exploitability["factors"],
-            }
+            })
+            scored_findings.append(scored_finding)
 
+        payload: RiskScorerPayload = {"findings": scored_findings}
         return SkillResult(
             status="success",
-            structured_payload={"findings": findings},
+            structured_payload=payload,
             meta=self._meta("risk-score-v2"),
         )
 
-    def _compute_exploitability(self, finding: dict[str, Any], attack_surface: dict[str, Any], confidence: float) -> dict[str, Any]:
+    def _compute_exploitability(self, finding: DetectorFinding, attack_surface: ManifestAnalysisPayload, confidence: float) -> dict[str, Any]:
         severity = finding.get("severity", "info")
         base = SEVERITY_TO_SCORE.get(severity, 1.0)
         weights = self.policy["weights"]
@@ -119,7 +125,7 @@ class RiskScorerSkill(Skill):
             "factors": factors,
         }
 
-    def _is_externally_exposed(self, finding: dict[str, Any], attack_surface: dict[str, Any]) -> bool:
+    def _is_externally_exposed(self, finding: DetectorFinding, attack_surface: ManifestAnalysisPayload) -> bool:
         component_name = str(finding.get("component", {}).get("name", ""))
         class_name = str(finding.get("location", {}).get("class_name", ""))
         candidates = {component_name, class_name}

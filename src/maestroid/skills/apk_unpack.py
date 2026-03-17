@@ -7,7 +7,7 @@ import zipfile
 import os
 from pathlib import Path
 
-from maestroid.models import SkillResult
+from maestroid.models import ApkUnpackPayload, SkillResult
 from maestroid.skills.base import Skill, SkillMeta
 
 
@@ -38,7 +38,7 @@ class ApkUnpackSkill(Skill):
         target_sdk = int(self._extract_value(badging, r"targetSdkVersion:'(\d+)'") or 0)
         debuggable = "application-debuggable" in badging if badging else None
 
-        payload = {
+        payload: ApkUnpackPayload = {
             "package_name": package_name,
             "version_name": version_name,
             "version_code": version_code,

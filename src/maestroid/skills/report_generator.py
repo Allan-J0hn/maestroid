@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any, cast
 
-from maestroid.models import SkillResult
+from maestroid.models import ApkUnpackPayload, LLMTriagePayload, ManifestAnalysisPayload, ReportGeneratorPayload, SkillResult, TriagedFinding
 from maestroid.skills.base import Skill, SkillMeta
 
 
@@ -10,9 +11,10 @@ class ReportGeneratorSkill(Skill):
     meta = SkillMeta(name="report-generator")
 
     def run(self, context) -> SkillResult:
-        apk_meta = context.payloads.get("apk-unpack", {})
-        attack_surface = context.payloads.get("manifest-analysis", {})
-        findings = context.payloads.get("llm-triage", {}).get("findings", [])
+        apk_payload = cast(ApkUnpackPayload, context.payloads["apk-unpack"])
+        attack_surface_payload = cast(ManifestAnalysisPayload, context.payloads["manifest-analysis"])
+        triage_payload = cast(LLMTriagePayload, context.payloads["llm-triage"])
+        findings: list[TriagedFinding] = list(triage_payload["findings"])
 
         by_severity = {"info": 0, "low": 0, "medium": 0, "high": 0, "critical": 0}
         confidence_band = {"low": 0, "medium": 0, "high": 0}
@@ -33,7 +35,7 @@ class ReportGeneratorSkill(Skill):
                 priority = "P3"
             priority_band[priority] += 1
 
-        findings_json = {
+        findings_json: dict[str, Any] = {
             "schema_version": "1.0.0",
             "run": {
                 "run_id": context.run_id,
@@ -48,28 +50,21 @@ class ReportGeneratorSkill(Skill):
             },
             "apk": {
                 "sha256": context.apk_sha256,
-                "package_name": apk_meta.get("package_name", "unknown"),
-                "version_name": apk_meta.get("version_name", "unknown"),
-                "version_code": apk_meta.get("version_code", "unknown"),
-                "min_sdk": int(apk_meta.get("min_sdk", 0)),
-                "target_sdk": int(apk_meta.get("target_sdk", 0)),
-                "debuggable": bool(apk_meta.get("debuggable", False)),
-                "allow_backup": bool(apk_meta.get("allow_backup", False)),
-                "signing": apk_meta.get(
-                    "signing",
-                    {
-                        "cert_subject": "unknown",
-                        "cert_issuer": "unknown",
-                        "cert_sha256": "0" * 64,
-                    },
-                ),
+                "package_name": apk_payload["package_name"],
+                "version_name": apk_payload["version_name"],
+                "version_code": apk_payload["version_code"],
+                "min_sdk": int(apk_payload["min_sdk"]),
+                "target_sdk": int(apk_payload["target_sdk"]),
+                "debuggable": bool(apk_payload["debuggable"]),
+                "allow_backup": bool(apk_payload["allow_backup"]),
+                "signing": apk_payload["signing"],
             },
             "toolchain": [
                 {"name": "maestroid", "version": "0.1.0", "config_digest": "scaffold"},
                 {"name": "jadx", "version": "pinned-required", "config_digest": "pending"},
                 {"name": "flowdroid", "version": "optional", "config_digest": "pending"},
             ],
-            "attack_surface": attack_surface,
+            "attack_surface": attack_surface_payload,
             "findings": findings,
             "summary": {
                 "total_findings": len(findings),
@@ -80,7 +75,7 @@ class ReportGeneratorSkill(Skill):
         }
 
         report_md = self._build_markdown(findings_json)
-        payload = {
+        payload: ReportGeneratorPayload = {
             "findings_json": findings_json,
             "report_md": report_md,
         }

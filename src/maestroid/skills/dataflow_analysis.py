@@ -46,7 +46,28 @@ class DataflowAnalysisSkill(Skill):
     IDENTIFIER_PATTERN = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 
     def run(self, context) -> SkillResult:
-        source_root = Path(context.payloads.get("decompile-analysis", {}).get("source_root", ""))
+        raw_source_root = str(context.payloads.get("decompile-analysis", {}).get("source_root", "")).strip()
+        if not raw_source_root:
+            payload = {
+                "flows": [],
+                "sources": [item[0] for item in self.SOURCE_PATTERNS],
+                "sinks": [item[0] for item in self.SINK_PATTERNS],
+                "coverage": {
+                    "scanned_files": 0,
+                    "scanned_lines": 0,
+                    "methods_with_sources": 0,
+                    "methods_with_sinks": 0,
+                    "candidate_flows": 0,
+                },
+                "notes": "No decompiled source files available for dataflow analysis.",
+            }
+            return SkillResult(
+                status="partial",
+                structured_payload=payload,
+                meta=self._meta("dataflow-static-v1-empty"),
+            )
+
+        source_root = Path(raw_source_root)
         app_package = str(context.payloads.get("apk-unpack", {}).get("package_name", "")).strip()
         source_files = self._collect_source_files(source_root)
 

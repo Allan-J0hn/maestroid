@@ -1,0 +1,1 @@
+Manifest-only detector fixture. Source tree intentionally empty.

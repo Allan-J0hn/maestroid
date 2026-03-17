@@ -1,0 +1,39 @@
+{
+  "family_id": "webview-browser",
+  "version": "1.0.0",
+  "source_ruleset": "rules/rule-pack-v1.json",
+  "rules": [
+    {
+      "rule_id": "MST-WEBVIEW-001",
+      "title": "WebView JavaScript enabled",
+      "scope": "code",
+      "pattern": "setJavaScriptEnabled\\s*\\(\\s*true\\s*\\)",
+      "category": "webview",
+      "severity": "medium",
+      "confidence": 0.85,
+      "owasp": {
+        "masvs": ["MASVS-PLATFORM"],
+        "maswe": ["MASWE-0030"],
+        "mobile_top10": ["M1"],
+        "cwe": ["CWE-79"]
+      },
+      "remediation": "Disable JavaScript unless strictly required and constrain content sources."
+    },
+    {
+      "rule_id": "MST-WEBVIEW-002",
+      "title": "addJavascriptInterface usage",
+      "scope": "code",
+      "pattern": "addJavascriptInterface\\s*\\(",
+      "category": "webview",
+      "severity": "high",
+      "confidence": 0.9,
+      "owasp": {
+        "masvs": ["MASVS-PLATFORM"],
+        "maswe": ["MASWE-0031"],
+        "mobile_top10": ["M1"],
+        "cwe": ["CWE-749"]
+      },
+      "remediation": "Avoid exposing Java interfaces to untrusted WebView content."
+    }
+  ]
+}

@@ -58,8 +58,8 @@ def test_rule_pack_v1_expected_rule_ids(tmp_path: Path) -> None:
     result = RuleEngineSkill().run(context)
 
     assert result.status in {"success", "partial"}
-    findings = result.structured_payload["findings"]
-    rule_ids = sorted({finding["detector"]["rule_id"] for finding in findings})
+    matches = result.structured_payload["matches"]
+    rule_ids = sorted({match["rule_id"] for match in matches})
 
     expected = sorted(
         [
@@ -88,13 +88,36 @@ def test_rule_pack_v1_required_evidence_fields(tmp_path: Path) -> None:
     context = _make_context(tmp_path, source_root)
     result = RuleEngineSkill().run(context)
 
-    findings = result.structured_payload["findings"]
-    assert findings, "Expected at least one finding"
+    matches = result.structured_payload["matches"]
+    assert matches, "Expected at least one rule match"
 
-    for finding in findings:
-        assert finding["location"].get("file_path")
-        assert finding["location"].get("class_name")
-        assert finding["location"].get("method_name") is not None
-        assert isinstance(finding["evidence"].get("code_snippet", ""), str)
-        assert finding["detector"].get("tool") == "rule-engine"
-        assert finding["provenance"].get("run_id") == "run-test-rule-pack"
+    for match in matches:
+        assert match.get("file_path")
+        assert match.get("class_name")
+        assert isinstance(match.get("snippet", ""), str)
+        assert match.get("rule_id")
+        assert match.get("severity")
+
+
+def test_rule_engine_can_load_selected_family_packs(tmp_path: Path) -> None:
+    source_root = tmp_path / "decompiled"
+    source_root.mkdir(parents=True, exist_ok=True)
+    code_file = source_root / "com" / "example" / "Subset.java"
+    code_file.parent.mkdir(parents=True, exist_ok=True)
+    code_file.write_text(
+        "\n".join(
+            [
+                "webView.getSettings().setJavaScriptEnabled(true);",
+                "Cipher.getInstance(\"AES/ECB/PKCS5Padding\");",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    context = _make_context(tmp_path, source_root)
+    result = RuleEngineSkill(static_rule_families=("webview-browser", "network-trust")).run(context)
+
+    assert result.status in {"success", "partial"}
+    assert result.structured_payload["ruleset"] == "static-rule-families:webview-browser,network-trust@1.0.0"
+    rule_ids = sorted({match["rule_id"] for match in result.structured_payload["matches"]})
+    assert rule_ids == ["MST-NET-001", "MST-WEBVIEW-001"]

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import hashlib
-import re
+from typing import cast
 
-from maestroid.models import SkillResult
+from maestroid.findings import DataflowFindingInput, RuleFindingInput, SecretFindingInput, build_dataflow_finding, build_rule_finding, build_secret_finding
+from maestroid.models import DataflowAnalysisPayload, DataflowFlow, DetectorFinding, FindingsNormalizerPayload, ManifestAnalysisPayload, RuleEnginePayload, RuleMatch, SecretMatch, SecretsScanPayload, SkillResult
 from maestroid.skills.base import Skill, SkillMeta
 
 
@@ -11,132 +11,98 @@ class FindingsNormalizerSkill(Skill):
     meta = SkillMeta(name="findings-normalizer")
 
     def run(self, context) -> SkillResult:
-        rule_findings = context.payloads.get("rule-engine", {}).get("findings", [])
-        secret_findings = context.payloads.get("secrets-scan", {}).get("findings", [])
-        dataflow_flows = context.payloads.get("dataflow-analysis", {}).get("flows", [])
+        rule_payload = cast(RuleEnginePayload, context.payloads["rule-engine"])
+        secret_payload = cast(SecretsScanPayload, context.payloads["secrets-scan"])
+        dataflow_payload = cast(DataflowAnalysisPayload | None, context.payloads.get("dataflow-analysis"))
+        manifest_payload = cast(ManifestAnalysisPayload, context.payloads["manifest-analysis"])
 
-        dataflow_findings = [
-            self._build_dataflow_finding(context, flow)
-            for flow in dataflow_flows
-            if isinstance(flow, dict)
-        ]
+        rule_matches: list[RuleMatch] = list(rule_payload["matches"])
+        secret_matches: list[SecretMatch] = list(secret_payload["matches"])
+        dataflow_flows: list[DataflowFlow] = list(dataflow_payload["flows"]) if dataflow_payload else []
 
-        merged = [*rule_findings, *secret_findings, *dataflow_findings]
+        rule_findings: list[DetectorFinding] = []
+        for match in rule_matches:
+            if not isinstance(match, dict):
+                continue
+            rule_findings.append(
+                build_rule_finding(
+                    RuleFindingInput(
+                        run_id=context.run_id,
+                        title=str(match.get("title", "unknown")),
+                        category=str(match.get("category", "unknown")),
+                        severity=str(match.get("severity", "low")),
+                        confidence=float(match.get("confidence", 0.5)),
+                        rule_id=str(match.get("rule_id", "unknown")),
+                        engine_version=str(match.get("engine_version", "0.2.0")),
+                        file_path=str(match.get("file_path", "unknown")),
+                        class_name=str(match.get("class_name", "unknown")),
+                        line_number=int(match.get("line_number", 1)),
+                        snippet=str(match.get("snippet", "")),
+                        owasp=match.get("owasp", {"masvs": [], "maswe": []}),
+                        remediation=str(match.get("remediation", "Review and remediate.")),
+                        component_name=match.get("component_name"),
+                    )
+                )
+            )
+
+        secret_findings: list[DetectorFinding] = []
+        for match in secret_matches:
+            if not isinstance(match, dict):
+                continue
+            secret_findings.append(
+                build_secret_finding(
+                    SecretFindingInput(
+                        run_id=context.run_id,
+                        title=str(match.get("title", "unknown")),
+                        description=str(match.get("description", "unknown")),
+                        severity=str(match.get("severity", "low")),
+                        confidence=float(match.get("confidence", 0.5)),
+                        rule_id=str(match.get("rule_id", "unknown")),
+                        file_path=str(match.get("file_path", "unknown")),
+                        class_name=str(match.get("class_name", "unknown")),
+                        line_number=int(match.get("line_number", 1)),
+                        snippet=str(match.get("snippet", "")),
+                        owasp=match.get("owasp", {"masvs": [], "maswe": []}),
+                        remediation_summary=str(match.get("remediation_summary", "Review and remediate.")),
+                        remediation_steps=[str(step) for step in match.get("remediation_steps", [])] if isinstance(match.get("remediation_steps", []), list) else [],
+                        artifact_id=str(match.get("artifact_id", "artifact:secrets-scan:raw")),
+                        engine_version=str(match.get("engine_version", "0.2.0")),
+                        evidence_summary=str(match.get("evidence_summary", "")) or None,
+                    )
+                )
+            )
+
+        dataflow_findings: list[DetectorFinding] = []
+        for flow in dataflow_flows:
+            if not isinstance(flow, dict):
+                continue
+            dataflow_findings.append(
+                build_dataflow_finding(
+                    DataflowFindingInput(
+                        run_id=context.run_id,
+                        source=str(flow.get("source", "unknown")),
+                        sink=str(flow.get("sink", "unknown")),
+                        path_summary=str(flow.get("path_summary", "unknown")),
+                        confidence=float(flow.get("confidence", 0.5)),
+                        taint_chain=[str(item) for item in flow.get("taint_chain", [])] if isinstance(flow.get("taint_chain", []), list) else [],
+                    )
+                )
+            )
+
+        merged: list[DetectorFinding] = [*rule_findings, *secret_findings, *dataflow_findings]
 
         for finding in merged:
-            refs = finding.get("evidence", {}).get("artifact_refs", [])
+            refs = finding["evidence"].get("artifact_refs", [])
             if not refs:
                 finding["evidence"]["artifact_refs"] = ["artifact:detector:raw"]
             finding["provenance"]["run_id"] = context.run_id
 
-        payload = {
+        payload: FindingsNormalizerPayload = {
             "findings": merged,
-            "attack_surface": context.payloads.get("manifest-analysis", {}),
+            "attack_surface": manifest_payload,
         }
         return SkillResult(
             status="success",
             structured_payload=payload,
             meta=self._meta("normalize-v1"),
         )
-
-    def _build_dataflow_finding(self, context, flow: dict) -> dict:
-        source = str(flow.get("source", "unknown"))
-        sink = str(flow.get("sink", "unknown"))
-        path_summary = str(flow.get("path_summary", "unknown"))
-        confidence = float(flow.get("confidence", 0.5))
-        confidence = max(0.0, min(1.0, confidence))
-        taint_chain = flow.get("taint_chain", [])
-        if not isinstance(taint_chain, list):
-            taint_chain = []
-        taint_chain = [str(item) for item in taint_chain]
-
-        class_name, method_name, file_path, line_start, line_end = self._extract_location(path_summary)
-        severity = self._severity_from_confidence(confidence)
-
-        seed = f"{source}:{sink}:{path_summary}"
-        finding_id = f"dataflow-{hashlib.sha1(seed.encode('utf-8')).hexdigest()[:12]}"
-
-        return {
-            "finding_id": finding_id,
-            "title": f"Potential {source} to {sink} data flow",
-            "description": "Deterministic static flow correlation found a potential source-to-sink path.",
-            "category": "dataflow",
-            "severity": severity,
-            "confidence": confidence,
-            "risk_score": 0.0,
-            "detector": {
-                "tool": "dataflow-analysis",
-                "rule_id": "MST-DATAFLOW-001",
-                "deterministic": True,
-                "engine_version": "0.1.0",
-            },
-            "component": {
-                "name": class_name,
-                "type": "code",
-            },
-            "location": {
-                "file_path": file_path,
-                "class_name": class_name,
-                "method_name": method_name,
-                "line_start": line_start,
-                "line_end": line_end,
-            },
-            "evidence": {
-                "summary": f"Potential data flow detected from {source} to {sink}.",
-                "artifact_refs": ["artifact:dataflow-analysis:raw"],
-                "source": source,
-                "sink": sink,
-                "path_summary": path_summary,
-                "taint_chain": taint_chain,
-            },
-            "owasp": {
-                "masvs": ["MASVS-CODE"],
-                "maswe": ["MASWE-0013"],
-                "mobile_top10": ["M2"],
-                "cwe": ["CWE-200"],
-            },
-            "llm_assist": {
-                "used": False,
-                "operations": [],
-                "notes": "",
-            },
-            "remediation": {
-                "summary": "Validate and constrain source-to-sink paths with input validation and output hardening.",
-                "steps": [
-                    "Confirm data sensitivity at source.",
-                    "Apply validation/sanitization and least-privilege sink handling.",
-                ],
-                "references": ["https://mas.owasp.org/"],
-            },
-            "provenance": {
-                "run_id": context.run_id,
-                "skill": "dataflow-analysis",
-                "artifact_id": "artifact:dataflow-analysis:raw",
-                "parent_artifacts": [],
-            },
-        }
-
-    def _extract_location(self, path_summary: str) -> tuple[str, str, str, int, int]:
-        location_pattern = re.compile(r"^([^\[]+)\[(.+):(\d+)\s*->\s*(.+):(\d+)\]$")
-        match = location_pattern.match(path_summary)
-        if not match:
-            return "unknown", "unknown", "unknown", 1, 1
-
-        class_method = match.group(1).strip()
-        file_path = match.group(2).strip()
-        line_start = int(match.group(3))
-        line_end = int(match.group(5))
-
-        if "." in class_method:
-            class_name, method_name = class_method.rsplit(".", 1)
-        else:
-            class_name, method_name = class_method, "unknown"
-
-        return class_name or "unknown", method_name or "unknown", file_path or "unknown", max(1, line_start), max(1, line_end)
-
-    def _severity_from_confidence(self, confidence: float) -> str:
-        if confidence >= 0.85:
-            return "high"
-        if confidence >= 0.7:
-            return "medium"
-        return "low"

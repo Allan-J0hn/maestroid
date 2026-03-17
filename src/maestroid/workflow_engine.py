@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from maestroid.contracts import ContractValidationError, validate_skill_inputs, validate_skill_output
 from maestroid.models import RunContext, SkillResult
 from maestroid.skills.base import RunnableSkill
 
@@ -55,9 +56,18 @@ class WorkflowEngine:
             raise WorkflowError(f"Unsupported state type: {state_type}")
 
     def _run_skill(self, skill_name: str, context: RunContext) -> SkillResult:
+        try:
+            validate_skill_inputs(skill_name, context.payloads)
+        except ContractValidationError as exc:
+            raise WorkflowError(str(exc)) from exc
+
         skill = self.skill_registry.get(skill_name)
         if skill is None:
             raise WorkflowError(f"Skill not registered: {skill_name}")
         result = skill.run(context)
+        try:
+            validate_skill_output(skill_name, result.structured_payload)
+        except ContractValidationError as exc:
+            raise WorkflowError(str(exc)) from exc
         context.payloads[skill_name] = result.structured_payload
         return result
