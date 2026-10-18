@@ -58,6 +58,12 @@ What this means in practice:
 - [docs/openclaw-ci-cd.md](docs/openclaw-ci-cd.md)
   - CI validation gate for registry/schema integrity
 
+## Development With Coding Agents
+
+- [AGENTS.md](AGENTS.md): shared instructions for Codex, Claude Code and other agents ([CLAUDE.md](CLAUDE.md) imports it).
+- [docs/agent-workflow.md](docs/agent-workflow.md): review roles (`.claude/agents/`) and review skills (`.claude/skills/`).
+- [CHANGELOG.md](CHANGELOG.md): record user-visible changes under `[Unreleased]`.
+
 ## Contract Validation
 
 - Local check: `python scripts/validate_openclaw_contracts.py`

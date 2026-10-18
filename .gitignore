@@ -33,6 +33,6 @@ tmp_apk/
 .vscode/
 .idea/
 
-# Local GitHub metadata and workspace customization; CI workflows stay tracked
-.github/*
-!.github/workflows/
+# Personal coding-agent settings
+.claude/settings.local.json
+CLAUDE.local.md

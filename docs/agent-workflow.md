@@ -1,6 +1,6 @@
-# VS Code Agent Workflow For Maestroid Development
+# Agent Workflow For Maestroid Development
 
-This workflow is for developing maestroid in VS Code. It is not a design for maestroid's runtime agent system.
+This workflow is for developing maestroid with coding agents such as Claude Code and Codex. It is not a design for maestroid's runtime agent system.
 
 ## Purpose
 
@@ -16,11 +16,11 @@ The goal is to improve planning quality, premortem thinking, patch review, and v
 
 The hub is the normal coding agent you use for implementation.
 
-The spokes are read-only specialist agents defined in [.github/agents](../.github/agents). They do not edit code. They are used to pressure-test a design or patch from a specific viewpoint before you implement or merge.
+Project-wide instructions for every agent are in [AGENTS.md](../AGENTS.md). [CLAUDE.md](../CLAUDE.md) imports it and adds Claude Code specifics.
 
-Workspace-wide behavior is defined in [.github/copilot-instructions.md](../.github/copilot-instructions.md).
+The spokes are specialist review roles defined in [.claude/agents](../.claude/agents). They do not edit code; the breakage reviewer and the evaluator may run read-only commands such as `git diff` and tests. They are used to pressure-test a design or patch from a specific viewpoint before you implement or merge.
 
-Slash-command entry points are defined in [.github/prompts](../.github/prompts).
+Review entry points are skills in [.claude/skills](../.claude/skills). Each one runs its prompt in the matching review role and returns the result.
 
 ## Why This Setup
 
@@ -30,42 +30,44 @@ This repository already has strong structural boundaries:
 - determinism and artifact stability expectations
 - benchmark and evaluation harnesses
 
-That makes a lightweight review workflow more useful than a complex editor-time multi-agent orchestration system.
+That makes a lightweight review workflow more useful than a complex multi-agent orchestration system.
 
 ## Day-To-Day Use
 
 Before implementation for non-trivial work:
-1. Run `/Direction Review` to check architecture fit.
-2. Run `/Change Premortem` to predict likely breakage.
+1. Run `/direction-review` to check architecture fit.
+2. Run `/change-premortem` to predict likely breakage.
 
 When exploring a detector idea:
-1. Run `/Android Detector Review` to assess where the signal belongs, what evidence is needed, and how to benchmark it.
+1. Run `/android-detector-review` to assess where the signal belongs, what evidence is needed, and how to benchmark it.
 
 After a patch or implementation draft:
-1. Run `/Patch Review` to look for regressions and weak assumptions.
-2. Run `/Evaluation Plan` to define tests, fixtures, and benchmark updates.
+1. Run `/patch-review` to look for regressions and weak assumptions.
+2. Run `/evaluation-plan` to define tests, fixtures, and benchmark updates.
 
 Use the results to guide the next implementation pass with the main coding agent.
 
+In Claude Code, type the skill with the change or idea as its argument, for example `/patch-review the uncommitted changes to decompile_analysis.py`. With Codex or another agent, ask it to follow the matching role file, for example "Review the uncommitted changes following `.claude/agents/maestroid-breakage-reviewer.md` and the steps in `.claude/skills/patch-review/SKILL.md`".
+
 ## Prompt Guide
 
-- `/Direction Review`
+- `/direction-review`
   - Use before implementing a feature or refactor.
   - Output is architecture-focused and should identify impacted boundaries and the simplest viable path.
 
-- `/Android Detector Review`
+- `/android-detector-review`
   - Use before adding or revising Android-specific detection logic.
   - Output is detector-focused and should identify signal quality, likely false positives, and fixture needs.
 
-- `/Change Premortem`
+- `/change-premortem`
   - Use before larger changes.
   - Output is failure-focused and should identify plausible regression paths and minimum validation.
 
-- `/Patch Review`
+- `/patch-review`
   - Use after a patch exists.
   - Output is review-focused and should prioritize actual breakage over style commentary.
 
-- `/Evaluation Plan`
+- `/evaluation-plan`
   - Use once the intended behavior is clear.
   - Output is validation-focused and should map directly to tests, scripts, fixtures, and success criteria already present in the repo.
 
@@ -73,7 +75,7 @@ Use the results to guide the next implementation pass with the main coding agent
 
 - `make test`
 - `make evaluate`
-- `python scripts/validate_openclaw_contracts.py`
+- the validators listed in [AGENTS.md](../AGENTS.md)
 
 For more targeted work, specialist reviews should point back to:
 - [src/maestroid/cli.py](../src/maestroid/cli.py)
