@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ground-truth manifest: application-level permission inheritance and the API 31
+     android:exported requirement on an app that still supports older devices. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.guarded">
+
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31" />
+
+    <application android:permission="com.example.guarded.APP_GUARD">
+        <!-- No android:exported with an intent-filter: rejected on Android 12+, exported below. -->
+        <activity android:name=".ShareActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <service android:name=".OwnGuardService" android:exported="true" android:permission="com.example.guarded.SERVICE_GUARD" />
+        <provider android:name=".AppGuardedProvider" android:authorities="com.example.guarded.data" android:exported="true" />
+        <receiver android:name=".DisabledReceiver" android:exported="true" android:enabled="false" />
+    </application>
+</manifest>

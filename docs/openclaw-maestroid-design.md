@@ -1,4 +1,11 @@
-# Maestroid on OpenClaw: Deterministic Static APK Security Analysis
+# Maestroid On OpenClaw: Target-State Control Plane For Deterministic APK Analysis
+
+This document describes a target-state integration model, not the current runtime path used by this repository.
+
+Current reality:
+- APK analysis currently runs through maestroid's internal Python CLI, workflow engine, and skill registry.
+- OpenClaw assets in this repository are design, packaging, and validation material.
+- The intended value of OpenClaw here is governance and bounded analyst-assist orchestration around deterministic skills, not replacement of those skills with free-form agents.
 
 ## Assumptions (explicit)
 1. OpenClaw provides: signed skill registry loading, tool allowlist enforcement, workflow state persistence, and audit event streaming.
@@ -11,7 +18,7 @@ If an OpenClaw deployment lacks one of these primitives, implement it as a platf
 
 ---
 
-## 1) OpenClaw-Native Architecture (textual diagram)
+## 1) Target-State OpenClaw Architecture (textual diagram)
 
 ```text
 [Control Plane: OpenClaw]
@@ -36,6 +43,11 @@ APK -> apk_workspace_init -> apk_metadata_extract -> manifest_surface_analysis
 ```
 
 OpenClaw is strictly coordinator/control-plane; scanners remain deterministic tools called through Skills.
+
+Recommended adoption order:
+- keep deterministic extraction authoritative
+- add OpenClaw for isolation, policy, retries, checkpoints, and approval gates
+- add bounded advisory reasoning only after normalized evidence exists
 
 ---
 
@@ -71,12 +83,14 @@ Allowed:
 - Confidence refinement
 - OWASP contextualization
 - Remediation text improvement
+- Evidence correlation and analyst-facing prioritization
 
 Disallowed:
 - Creating new finding IDs
 - Adding claims without evidence reference
 - Tool execution
 - Workflow mutation
+- Promoting hypotheses into canonical findings without deterministic support
 
 Guardrails in OpenClaw:
 - Input to LLM is normalized JSON only.
@@ -97,6 +111,8 @@ For every step:
 - Audit events include: start/end status, tool id/version, input artifact IDs, output artifact IDs, policy hash.
 
 Workflow is resumable by restoring the latest checkpoint and replaying from next state with same workflow+skill hashes.
+
+In the current repo, this should be understood as target-state workflow governance layered over the existing maestroid skill graph, not as a second competing analysis pipeline.
 
 ---
 
@@ -132,6 +148,7 @@ Replay procedure:
 
 - New research tool = new Skill package + schema + tool policy entry.
 - Optional branch = Lobster conditional path keyed by run mode (`--profile research`).
+- Bounded analyst-assist stages should consume normalized findings and emit advisory artifacts, not mutate deterministic evidence artifacts.
 - Versioning:
   - Skills: semantic version + content hash.
   - Rule packs: independent version + digest.
@@ -166,3 +183,16 @@ Backwards compatibility: workflow runner supports N and N-1 schema versions for 
 - Timeout: auto-block and require manual reopen.
 
 No external disclosure action is reachable from automated path without this gate.
+
+## 10) What OpenClaw Should And Should Not Do Here
+
+OpenClaw is a strong fit for:
+- skill isolation and policy enforcement
+- retries, checkpoints, and audit logging
+- run supervision over hostile APK inputs
+- bounded post-analysis triage, correlation, prioritization, and report drafting
+
+OpenClaw is a poor fit for:
+- replacing deterministic manifest, rule, secret, or dataflow extraction with agents
+- free-form multi-agent reasoning over raw decompiled code
+- agent-created canonical findings without deterministic evidence

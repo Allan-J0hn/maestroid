@@ -24,6 +24,7 @@ class RuleFindingInput:
     engine_version: str
     file_path: str
     class_name: str
+    method_name: str
     line_number: int
     snippet: str
     owasp: OwaspMapping | dict
@@ -61,6 +62,8 @@ class DataflowFindingInput:
     path_summary: str
     confidence: float
     taint_chain: Sequence[str] = field(default_factory=tuple)
+    source_location: dict[str, object] | None = None
+    sink_location: dict[str, object] | None = None
     artifact_id: str = "artifact:dataflow-analysis:raw"
     engine_version: str = "0.1.0"
 
@@ -83,7 +86,7 @@ def build_rule_finding(data: RuleFindingInput) -> DetectorFinding:
         component_type=component_type,
         file_path=data.file_path,
         class_name=data.class_name,
-        method_name="unknown",
+        method_name=data.method_name,
         line_start=data.line_number,
         line_end=data.line_number,
         evidence_summary=f"Pattern matched for {data.rule_id}.",
@@ -135,6 +138,15 @@ def build_secret_finding(data: SecretFindingInput) -> DetectorFinding:
 
 def build_dataflow_finding(data: DataflowFindingInput) -> DetectorFinding:
     class_name, method_name, file_path, line_start, line_end = _extract_location(data.path_summary)
+    if data.source_location is not None and data.sink_location is not None:
+        source_location = data.source_location
+        sink_location = data.sink_location
+        if _is_valid_flow_location(source_location) and _is_valid_flow_location(sink_location):
+            class_name = str(source_location["class_name"])
+            method_name = str(source_location["method_name"])
+            file_path = str(source_location["file_path"])
+            line_start = int(source_location["line_start"])
+            line_end = int(sink_location["line_end"])
     confidence = max(0.0, min(1.0, float(data.confidence)))
     taint_chain = list(data.taint_chain)
     if not taint_chain:
@@ -276,7 +288,7 @@ def _build_detector_finding(
             "run_id": run_id,
             "skill": provenance_skill,
             "artifact_id": artifact_id,
-            "parent_artifacts": [],
+            "parent_artifacts": list(artifact_refs),
         },
     }
     validate_detector_finding(finding)
@@ -312,3 +324,16 @@ def _severity_from_confidence(confidence: float) -> str:
     if confidence >= 0.7:
         return "medium"
     return "low"
+
+
+def _is_valid_flow_location(location: dict[str, object]) -> bool:
+    required = ["file_path", "class_name", "method_name", "line_start", "line_end"]
+    if any(key not in location for key in required):
+        return False
+    return (
+        isinstance(location["file_path"], str)
+        and isinstance(location["class_name"], str)
+        and isinstance(location["method_name"], str)
+        and isinstance(location["line_start"], int)
+        and isinstance(location["line_end"], int)
+    )

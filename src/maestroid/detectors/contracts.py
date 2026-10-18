@@ -36,6 +36,11 @@ class DetectorMatchBase(TypedDict):
 
 
 class ApiMisuseMatch(DetectorMatchBase, total=False):
+    rule_id: str
+    category: str
+    remediation: str
+    owasp: dict[str, object]
+    engine_version: str
     api_symbol: str
     misuse_kind: str
     owasp_masvs: list[str]

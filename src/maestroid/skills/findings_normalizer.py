@@ -36,6 +36,7 @@ class FindingsNormalizerSkill(Skill):
                         engine_version=str(match.get("engine_version", "0.2.0")),
                         file_path=str(match.get("file_path", "unknown")),
                         class_name=str(match.get("class_name", "unknown")),
+                        method_name=str(match.get("method_name", "unknown")),
                         line_number=int(match.get("line_number", 1)),
                         snippet=str(match.get("snippet", "")),
                         owasp=match.get("owasp", {"masvs": [], "maswe": []}),
@@ -85,6 +86,8 @@ class FindingsNormalizerSkill(Skill):
                         path_summary=str(flow.get("path_summary", "unknown")),
                         confidence=float(flow.get("confidence", 0.5)),
                         taint_chain=[str(item) for item in flow.get("taint_chain", [])] if isinstance(flow.get("taint_chain", []), list) else [],
+                        source_location=flow.get("source_location") if isinstance(flow.get("source_location"), dict) else None,
+                        sink_location=flow.get("sink_location") if isinstance(flow.get("sink_location"), dict) else None,
                     )
                 )
             )
@@ -103,6 +106,7 @@ class FindingsNormalizerSkill(Skill):
         }
         return SkillResult(
             status="success",
+            produced_artifact_refs=["artifact:findings-normalizer:normalized"],
             structured_payload=payload,
             meta=self._meta("normalize-v1"),
         )

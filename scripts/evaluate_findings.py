@@ -59,12 +59,108 @@ def _extract_expected_match_key(expected_finding: dict[str, Any]) -> tuple[str, 
     return (rule_id, normalized[0], normalized[1], normalized[2])
 
 
+def _validate_expected_string_field(
+    *,
+    case_id: str,
+    key: tuple[str, str, str, int],
+    warnings: list[str],
+    actual_finding: dict[str, Any] | None,
+    expected_value: Any,
+    label: str,
+    actual_value: Any,
+) -> tuple[int, int]:
+    if not isinstance(expected_value, str):
+        return 0, 0
+    if not isinstance(actual_finding, dict):
+        _warn(warnings, f"case[{case_id}]: expected {label} for key {key[0]}@{key[1]}:{key[3]} has no matching finding")
+        return 1, 0
+    if actual_value == expected_value:
+        return 1, 1
+    _warn(
+        warnings,
+        f"case[{case_id}]: {label} mismatch for key {key[0]}@{key[1]}:{key[3]} expected={expected_value} actual={actual_value}",
+    )
+    return 1, 0
+
+
 def _load_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _warn(target: list[str], message: str) -> None:
     target.append(message)
+
+
+def _to_relative_path(path: Path, root_dir: Path) -> str:
+    try:
+        return str(path.relative_to(root_dir))
+    except ValueError:
+        return str(path)
+
+
+def _load_artifact_provenance(findings_path: Path, root_dir: Path, case_id: str, warnings: list[str]) -> dict[str, Any]:
+    run_manifest_path = findings_path.parent / "run_manifest.json"
+    if not run_manifest_path.exists():
+        return {
+            "available": False,
+            "run_manifest_path": None,
+            "run_id": None,
+            "terminal_state": None,
+            "findings_artifact_id": None,
+            "findings_artifact_path": _to_relative_path(findings_path, root_dir),
+            "artifact_loop_available": False,
+            "resolved_artifact_refs": [],
+            "unresolved_artifact_refs": [],
+        }
+
+    try:
+        manifest = _load_json(run_manifest_path)
+    except Exception as exc:
+        _warn(warnings, f"case[{case_id}]: could not parse run_manifest.json ({exc}), continuing without artifact provenance")
+        return {
+            "available": False,
+            "run_manifest_path": _to_relative_path(run_manifest_path, root_dir),
+            "run_id": None,
+            "terminal_state": None,
+            "findings_artifact_id": None,
+            "findings_artifact_path": _to_relative_path(findings_path, root_dir),
+            "artifact_loop_available": False,
+            "resolved_artifact_refs": [],
+            "unresolved_artifact_refs": [],
+        }
+
+    if not isinstance(manifest, dict):
+        _warn(warnings, f"case[{case_id}]: run_manifest.json root is not an object, continuing without artifact provenance")
+        return {
+            "available": False,
+            "run_manifest_path": _to_relative_path(run_manifest_path, root_dir),
+            "run_id": None,
+            "terminal_state": None,
+            "findings_artifact_id": None,
+            "findings_artifact_path": _to_relative_path(findings_path, root_dir),
+            "artifact_loop_available": False,
+            "resolved_artifact_refs": [],
+            "unresolved_artifact_refs": [],
+        }
+
+    findings_artifact = manifest.get("artifacts", {}).get("findings", {}) if isinstance(manifest.get("artifacts", {}), dict) else {}
+    artifact_loop = manifest.get("artifact_loop", {}) if isinstance(manifest.get("artifact_loop", {}), dict) else {}
+    evidence_coverage = artifact_loop.get("evidence_coverage", {}) if isinstance(artifact_loop.get("evidence_coverage", {}), dict) else {}
+
+    resolved_refs = evidence_coverage.get("resolved_artifact_refs", []) if isinstance(evidence_coverage.get("resolved_artifact_refs", []), list) else []
+    unresolved_refs = evidence_coverage.get("unresolved_artifact_refs", []) if isinstance(evidence_coverage.get("unresolved_artifact_refs", []), list) else []
+
+    return {
+        "available": True,
+        "run_manifest_path": _to_relative_path(run_manifest_path, root_dir),
+        "run_id": manifest.get("run_id") if isinstance(manifest.get("run_id"), str) else None,
+        "terminal_state": manifest.get("terminal_state") if isinstance(manifest.get("terminal_state"), str) else None,
+        "findings_artifact_id": findings_artifact.get("artifact_id") if isinstance(findings_artifact.get("artifact_id"), str) else None,
+        "findings_artifact_path": findings_artifact.get("path") if isinstance(findings_artifact.get("path"), str) else _to_relative_path(findings_path, root_dir),
+        "artifact_loop_available": bool(artifact_loop),
+        "resolved_artifact_refs": [str(item) for item in resolved_refs if isinstance(item, str)],
+        "unresolved_artifact_refs": [str(item) for item in unresolved_refs if isinstance(item, str)],
+    }
 
 
 def _load_manifest(path: Path) -> dict[str, Any]:
@@ -133,6 +229,17 @@ def _score_case(case: dict[str, Any], root_dir: Path, warnings: list[str]) -> di
             "tier_expected": 0,
             "tier_matched": 0,
             "tier_accuracy": 0.0,
+            "artifact_provenance": {
+                "available": False,
+                "run_manifest_path": None,
+                "run_id": None,
+                "terminal_state": None,
+                "findings_artifact_id": None,
+                "findings_artifact_path": str(case.get("findings_path", "")),
+                "artifact_loop_available": False,
+                "resolved_artifact_refs": [],
+                "unresolved_artifact_refs": [],
+            },
         }
 
     try:
@@ -156,6 +263,7 @@ def _score_case(case: dict[str, Any], root_dir: Path, warnings: list[str]) -> di
             "tier_expected": 0,
             "tier_matched": 0,
             "tier_accuracy": 0.0,
+            "artifact_provenance": _load_artifact_provenance(findings_path, root_dir, case_id, warnings),
         }
 
     findings = findings_doc.get("findings", []) if isinstance(findings_doc, dict) else []
@@ -178,7 +286,10 @@ def _score_case(case: dict[str, Any], root_dir: Path, warnings: list[str]) -> di
             "tier_expected": 0,
             "tier_matched": 0,
             "tier_accuracy": 0.0,
+            "artifact_provenance": _load_artifact_provenance(findings_path, root_dir, case_id, warnings),
         }
+
+    artifact_provenance = _load_artifact_provenance(findings_path, root_dir, case_id, warnings)
 
     expected_findings_raw = case.get("expected", {}).get("findings", [])
     expected_findings: list[dict[str, Any]] = []
@@ -236,12 +347,26 @@ def _score_case(case: dict[str, Any], root_dir: Path, warnings: list[str]) -> di
 
     tier_expected = 0
     tier_matched = 0
+    method_expected = 0
+    method_matched = 0
     for expected_finding in expected_findings:
+        key = _extract_expected_match_key(expected_finding)
+        actual_finding = actual_key_to_finding.get(key)
+        field_expected, field_matched = _validate_expected_string_field(
+            case_id=case_id,
+            key=key,
+            warnings=warnings,
+            actual_finding=actual_finding,
+            expected_value=expected_finding.get("method_name"),
+            label="method_name",
+            actual_value=(actual_finding or {}).get("location", {}).get("method_name") if isinstance(actual_finding, dict) else None,
+        )
+        method_expected += field_expected
+        method_matched += field_matched
+
         expected_tier = expected_finding.get("exploitability_tier")
         if not isinstance(expected_tier, str):
             continue
-        key = _extract_expected_match_key(expected_finding)
-        actual_finding = actual_key_to_finding.get(key)
         tier_expected += 1
         if not isinstance(actual_finding, dict):
             _warn(
@@ -265,6 +390,7 @@ def _score_case(case: dict[str, Any], root_dir: Path, warnings: list[str]) -> di
             )
 
     tier_accuracy = _safe_div(tier_matched, tier_expected)
+    method_accuracy = _safe_div(method_matched, method_expected)
     return {
         "case_id": case_id,
         "findings_path": str(case.get("findings_path", "")),
@@ -282,6 +408,10 @@ def _score_case(case: dict[str, Any], root_dir: Path, warnings: list[str]) -> di
         "tier_expected": tier_expected,
         "tier_matched": tier_matched,
         "tier_accuracy": round(tier_accuracy, 6),
+        "method_expected": method_expected,
+        "method_matched": method_matched,
+        "method_accuracy": round(method_accuracy, 6),
+        "artifact_provenance": artifact_provenance,
     }
 
 
@@ -292,11 +422,19 @@ def _aggregate(case_results: list[dict[str, Any]]) -> dict[str, Any]:
     total_fn = sum(int(item["fn"]) for item in scored_cases)
     total_tier_expected = sum(int(item.get("tier_expected", 0)) for item in scored_cases)
     total_tier_matched = sum(int(item.get("tier_matched", 0)) for item in scored_cases)
+    total_method_expected = sum(int(item.get("method_expected", 0)) for item in scored_cases)
+    total_method_matched = sum(int(item.get("method_matched", 0)) for item in scored_cases)
+    cases_with_run_manifest = sum(1 for item in scored_cases if bool(item.get("artifact_provenance", {}).get("available", False)))
+    cases_with_artifact_loop = sum(1 for item in scored_cases if bool(item.get("artifact_provenance", {}).get("artifact_loop_available", False)))
+    cases_with_unresolved_artifact_refs = sum(
+        1 for item in scored_cases if bool(item.get("artifact_provenance", {}).get("unresolved_artifact_refs", []))
+    )
 
     precision = _safe_div(total_tp, total_tp + total_fp)
     recall = _safe_div(total_tp, total_tp + total_fn)
     f1 = _compute_f1(precision, recall)
     tier_accuracy = _safe_div(total_tier_matched, total_tier_expected)
+    method_accuracy = _safe_div(total_method_matched, total_method_expected)
 
     return {
         "cases_total": len(case_results),
@@ -311,7 +449,29 @@ def _aggregate(case_results: list[dict[str, Any]]) -> dict[str, Any]:
         "tier_expected": total_tier_expected,
         "tier_matched": total_tier_matched,
         "tier_accuracy": round(tier_accuracy, 6),
+        "method_expected": total_method_expected,
+        "method_matched": total_method_matched,
+        "method_accuracy": round(method_accuracy, 6),
+        "cases_with_run_manifest": cases_with_run_manifest,
+        "cases_with_artifact_loop": cases_with_artifact_loop,
+        "cases_with_unresolved_artifact_refs": cases_with_unresolved_artifact_refs,
     }
+
+
+def _policy_failures(manifest: dict[str, Any], aggregate: dict[str, Any], warnings: list[str]) -> list[str]:
+    policy = manifest.get("policy", {}) if isinstance(manifest.get("policy", {}), dict) else {}
+    failures: list[str] = []
+
+    if policy.get("exploitability_tier") == "required" and int(aggregate.get("tier_expected", 0)) != int(aggregate.get("tier_matched", 0)):
+        failures.append(
+            "exploitability tier assertions failed "
+            f"({aggregate.get('tier_matched', 0)}/{aggregate.get('tier_expected', 0)} matched)"
+        )
+
+    if policy.get("strictness") == "fail-on-warning" and warnings:
+        failures.append(f"strict warning policy violated ({len(warnings)} warning(s))")
+
+    return failures
 
 
 def _render_markdown(summary: dict[str, Any]) -> str:
@@ -328,11 +488,15 @@ def _render_markdown(summary: dict[str, Any]) -> str:
         f"- Recall: {aggregate['recall']}",
         f"- F1: {aggregate['f1']}",
         f"- Tier Accuracy: {aggregate['tier_accuracy']} ({aggregate['tier_matched']}/{aggregate['tier_expected']})",
+        f"- Method Accuracy: {aggregate['method_accuracy']} ({aggregate['method_matched']}/{aggregate['method_expected']})",
+        f"- Cases With run_manifest.json: {aggregate['cases_with_run_manifest']}",
+        f"- Cases With artifact_loop: {aggregate['cases_with_artifact_loop']}",
+        f"- Cases With Unresolved Artifact Refs: {aggregate['cases_with_unresolved_artifact_refs']}",
         "",
         "## Case Results",
         "",
-        "| Case | Skipped | Expected | Actual | TP | FP | FN | Precision | Recall | F1 | Tier Accuracy | Warnings |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Case | Skipped | Expected | Actual | TP | FP | FN | Precision | Recall | F1 | Tier Accuracy | Method Accuracy | Artifact Provenance | Warnings |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|",
     ]
 
     for case_result in case_results:
@@ -342,12 +506,26 @@ def _render_markdown(summary: dict[str, Any]) -> str:
             tier_text = f"{case_result['tier_accuracy']} ({tier_matched}/{tier_expected})"
         else:
             tier_text = "n/a"
+        method_expected = int(case_result.get("method_expected", 0))
+        method_matched = int(case_result.get("method_matched", 0))
+        if method_expected > 0:
+            method_text = f"{case_result['method_accuracy']} ({method_matched}/{method_expected})"
+        else:
+            method_text = "n/a"
+        provenance = case_result.get("artifact_provenance", {}) if isinstance(case_result.get("artifact_provenance", {}), dict) else {}
+        if not provenance.get("available", False):
+            provenance_text = "missing"
+        elif provenance.get("artifact_loop_available", False):
+            unresolved_count = len(provenance.get("unresolved_artifact_refs", [])) if isinstance(provenance.get("unresolved_artifact_refs", []), list) else 0
+            provenance_text = f"artifact_loop ({unresolved_count} unresolved)"
+        else:
+            provenance_text = "legacy-manifest"
         lines.append(
             "| "
             f"{case_result['case_id']} | {str(bool(case_result.get('skipped', False))).lower()} | "
             f"{case_result['expected_count']} | {case_result['actual_count']} | "
             f"{case_result['tp']} | {case_result['fp']} | {case_result['fn']} | "
-            f"{case_result['precision']} | {case_result['recall']} | {case_result['f1']} | {tier_text} | "
+            f"{case_result['precision']} | {case_result['recall']} | {case_result['f1']} | {tier_text} | {method_text} | {provenance_text} | "
             f"{len(case_result.get('warnings', []))} |"
         )
 
@@ -398,6 +576,9 @@ def main() -> int:
                     "tier_expected": 0,
                     "tier_matched": 0,
                     "tier_accuracy": 0.0,
+                    "method_expected": 0,
+                    "method_matched": 0,
+                    "method_accuracy": 0.0,
                 }
             )
             global_warnings.extend(case_warnings)
@@ -416,6 +597,9 @@ def main() -> int:
         "cases": case_results,
         "warnings": global_warnings,
     }
+    policy_failures = _policy_failures(manifest, aggregate, global_warnings)
+    if policy_failures:
+        summary["policy_failures"] = policy_failures
 
     md_report = _render_markdown(summary)
 
@@ -433,6 +617,10 @@ def main() -> int:
         "Aggregate metrics "
         f"(precision={aggregate['precision']}, recall={aggregate['recall']}, f1={aggregate['f1']})"
     )
+    for failure in policy_failures:
+        print(f"Policy failure: {failure}")
+    if policy_failures:
+        return 1
     return 0
 
 

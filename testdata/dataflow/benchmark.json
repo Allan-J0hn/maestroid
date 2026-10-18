@@ -1,0 +1,222 @@
+{
+  "manifest_version": "1.0.0",
+  "description": "Synthetic benchmark manifest for raw dataflow-analysis output",
+  "matching": {
+    "strategy": "source+sink+structured_locations",
+    "location_fields": [
+      "source_location.file_path",
+      "source_location.class_name",
+      "source_location.method_name",
+      "source_location.line_start",
+      "sink_location.file_path",
+      "sink_location.class_name",
+      "sink_location.method_name",
+      "sink_location.line_start"
+    ]
+  },
+  "cases": [
+    {
+      "id": "direct-positive",
+      "fixture_dir": "testdata/dataflow/direct-positive",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "profile_id": "android-default",
+      "expected": {
+        "flows": [
+          {
+            "source": "intent",
+            "sink": "logs",
+            "ownership": "first_party",
+            "source_location": {
+              "file_path": "com/example/app/DirectFlow.java",
+              "class_name": "com.example.app.DirectFlow",
+              "method_name": "send",
+              "line_start": 5
+            },
+            "sink_location": {
+              "file_path": "com/example/app/DirectFlow.java",
+              "class_name": "com.example.app.DirectFlow",
+              "method_name": "send",
+              "line_start": 6
+            }
+          }
+        ],
+        "coverage": {
+          "scanned_files": 1,
+          "candidate_flows": 1,
+          "first_party_candidate_flows": 1
+        },
+        "unsupported_contains": []
+      }
+    },
+    {
+      "id": "helper-return",
+      "fixture_dir": "testdata/dataflow/helper-return",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "profile_id": "android-default",
+      "expected": {
+        "flows": [
+          {
+            "source": "intent",
+            "sink": "logs",
+            "ownership": "first_party",
+            "path_steps_contains": [
+              "call_return:readIntent@10"
+            ],
+            "source_location": {
+              "file_path": "com/example/app/HelperReturn.java",
+              "class_name": "com.example.app.HelperReturn",
+              "method_name": "readIntent",
+              "line_start": 5
+            },
+            "sink_location": {
+              "file_path": "com/example/app/HelperReturn.java",
+              "class_name": "com.example.app.HelperReturn",
+              "method_name": "flow",
+              "line_start": 11
+            }
+          }
+        ],
+        "coverage": {
+          "scanned_files": 1,
+          "candidate_flows": 1,
+          "first_party_candidate_flows": 1
+        },
+        "unsupported_contains": []
+      }
+    },
+    {
+      "id": "helper-sink",
+      "fixture_dir": "testdata/dataflow/helper-sink",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "profile_id": "android-default",
+      "expected": {
+        "flows": [
+          {
+            "source": "intent",
+            "sink": "logs",
+            "ownership": "first_party",
+            "path_steps_contains": [
+              "call:emit@10"
+            ],
+            "source_location": {
+              "file_path": "com/example/app/HelperSink.java",
+              "class_name": "com.example.app.HelperSink",
+              "method_name": "flow",
+              "line_start": 9
+            },
+            "sink_location": {
+              "file_path": "com/example/app/HelperSink.java",
+              "class_name": "com.example.app.HelperSink",
+              "method_name": "emit",
+              "line_start": 5
+            }
+          }
+        ],
+        "coverage": {
+          "scanned_files": 1,
+          "candidate_flows": 1,
+          "first_party_candidate_flows": 1
+        },
+        "unsupported_contains": []
+      }
+    },
+    {
+      "id": "field-flow",
+      "fixture_dir": "testdata/dataflow/field-flow",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "profile_id": "android-default",
+      "expected": {
+        "flows": [
+          {
+            "source": "intent",
+            "sink": "logs",
+            "ownership": "first_party",
+            "path_steps_contains": [
+              "field_write:cached@6"
+            ],
+            "source_location": {
+              "file_path": "com/example/app/FieldFlow.java",
+              "class_name": "com.example.app.FieldFlow",
+              "method_name": "store",
+              "line_start": 5
+            },
+            "sink_location": {
+              "file_path": "com/example/app/FieldFlow.java",
+              "class_name": "com.example.app.FieldFlow",
+              "method_name": "emit",
+              "line_start": 10
+            }
+          }
+        ],
+        "coverage": {
+          "scanned_files": 1,
+          "candidate_flows": 1,
+          "first_party_candidate_flows": 1
+        },
+        "unsupported_contains": []
+      }
+    },
+    {
+      "id": "sanitized-negative",
+      "fixture_dir": "testdata/dataflow/sanitized-negative",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "profile_id": "android-default",
+      "expected": {
+        "flows": [],
+        "coverage": {
+          "scanned_files": 1,
+          "candidate_flows": 0,
+          "retained_flows": 0
+        },
+        "unsupported_contains": []
+      }
+    },
+    {
+      "id": "unsupported-positive",
+      "fixture_dir": "testdata/dataflow/unsupported-positive",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "profile_id": "android-default",
+      "expected": {
+        "flows": [
+          {
+            "source": "intent",
+            "sink": "logs",
+            "ownership": "first_party",
+            "source_location": {
+              "file_path": "com/example/app/Unsupported.java",
+              "class_name": "com.example.app.Unsupported",
+              "method_name": "flow",
+              "line_start": 5
+            },
+            "sink_location": {
+              "file_path": "com/example/app/Unsupported.java",
+              "class_name": "com.example.app.Unsupported",
+              "method_name": "flow",
+              "line_start": 7
+            }
+          }
+        ],
+        "coverage": {
+          "scanned_files": 1,
+          "candidate_flows": 1,
+          "first_party_candidate_flows": 1
+        },
+        "unsupported_contains": [
+          "reflection:com.example.app.Unsupported.flow@6"
+        ]
+      }
+    }
+  ]
+}

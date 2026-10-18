@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Any, cast
 
 from maestroid.detectors.base import DetectorFamily
-from maestroid.detectors.manifest import ManifestRule, RulePackManifestDetector
+from maestroid.detectors.manifest import ManifestRule, RulePackManifestDetector, parse_exposure_policy
+from maestroid.detectors.patterns.android_api import AndroidApiPatternDetector
 from maestroid.detectors.patterns import CodePatternRule, RulePackCodeDetector
 from maestroid.detectors.registry import DetectorRegistry
 from maestroid.detectors.secrets import SecretRule, SecretsRegexDetector
@@ -132,6 +133,7 @@ def build_rule_engine_registry(pack_path: Path | None = None) -> tuple[DetectorR
 
 def build_rule_engine_registry_from_pack(loaded_pack: dict[str, Any]) -> tuple[DetectorRegistry, dict[str, Any]]:
     registry = DetectorRegistry()
+    compiled_code_rules, android_api_rules = _split_code_rules(loaded_pack["compiled_rules"])
     code_rules = tuple(
         CodePatternRule(
             rule_id=rule["rule_id"],
@@ -143,11 +145,13 @@ def build_rule_engine_registry_from_pack(loaded_pack: dict[str, Any]) -> tuple[D
             remediation=rule["remediation"],
             owasp=cast(dict[str, object], rule["owasp"]),
         )
-        for rule in loaded_pack["compiled_rules"]
-        if rule.get("scope") == "code"
+        for rule in compiled_code_rules
     )
     rules_by_id = loaded_pack["rules_by_id"]
-    registry.register(RulePackCodeDetector(code_rules))
+    if code_rules:
+        registry.register(RulePackCodeDetector(code_rules))
+    if android_api_rules:
+        registry.register(AndroidApiPatternDetector.from_rule_pack_rules(tuple(android_api_rules)))
     registry.register(
         RulePackManifestDetector(
             _manifest_rule(rules_by_id.get("MST-NET-001")),
@@ -197,12 +201,18 @@ def build_registry_for_family(family: DetectorFamily) -> tuple[DetectorRegistry,
         return build_rule_engine_registry()
     if family == DetectorFamily.SECRETS:
         return build_secrets_registry(), {}
+    if family == DetectorFamily.API_MISUSE:
+        raise ValueError(
+            "Detector family 'api_misuse' is experimental and not part of the shipped pipeline; "
+            "shipped WebView/API misuse rule authority remains in the canonical rule-pack patterns path"
+        )
     raise ValueError(f"No default registry builder for detector family '{family.value}'")
 
 
 def _manifest_rule(rule: dict[str, Any] | None) -> ManifestRule | None:
     if rule is None:
         return None
+    exposure_classes, confidence_factors = parse_exposure_policy(rule["rule_id"], rule.get("exposure_policy"))
     return ManifestRule(
         rule_id=rule["rule_id"],
         title=rule["title"],
@@ -211,7 +221,25 @@ def _manifest_rule(rule: dict[str, Any] | None) -> ManifestRule | None:
         confidence=float(rule["confidence"]),
         remediation=rule["remediation"],
         owasp=cast(dict[str, object], rule["owasp"]),
+        exposure_classes=exposure_classes,
+        confidence_factors=confidence_factors,
     )
+
+
+def _split_code_rules(compiled_rules: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    api_rule_ids = set(AndroidApiPatternDetector.supported_rule_ids())
+    generic_code_rules: list[dict[str, Any]] = []
+    android_api_rules: list[dict[str, Any]] = []
+
+    for rule in compiled_rules:
+        if rule.get("scope") != "code":
+            continue
+        if rule.get("rule_id") in api_rule_ids:
+            android_api_rules.append(rule)
+            continue
+        generic_code_rules.append(rule)
+
+    return generic_code_rules, android_api_rules
 
 
 def _repo_root() -> Path:

@@ -8,18 +8,54 @@
     "output_artifact_refs": { "type": "array", "items": { "$ref": "_common.schema.json#/$defs/artifact_ref" } },
     "payload": {
       "type": "object",
-      "required": ["flows", "coverage"],
+      "required": ["flows", "sources", "sinks", "coverage", "profile", "limitations", "notes", "tooling"],
       "properties": {
         "flows": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["source", "sink", "path_summary", "confidence"],
+            "required": ["flow_id", "source", "sink", "path_summary", "confidence", "taint_chain", "source_location", "sink_location", "ownership", "confidence_basis"],
             "properties": {
+              "flow_id": { "type": "string" },
               "source": { "type": "string" },
               "sink": { "type": "string" },
               "path_summary": { "type": "string" },
               "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+              "source_location": {
+                "type": "object",
+                "required": ["file_path", "class_name", "method_name", "line_start", "line_end"],
+                "properties": {
+                  "file_path": { "type": "string" },
+                  "class_name": { "type": "string" },
+                  "method_name": { "type": "string" },
+                  "line_start": { "type": "integer", "minimum": 1 },
+                  "line_end": { "type": "integer", "minimum": 1 }
+                },
+                "additionalProperties": false
+              },
+              "sink_location": {
+                "type": "object",
+                "required": ["file_path", "class_name", "method_name", "line_start", "line_end"],
+                "properties": {
+                  "file_path": { "type": "string" },
+                  "class_name": { "type": "string" },
+                  "method_name": { "type": "string" },
+                  "line_start": { "type": "integer", "minimum": 1 },
+                  "line_end": { "type": "integer", "minimum": 1 }
+                },
+                "additionalProperties": false
+              },
+              "ownership": { "type": "string", "enum": ["first_party", "third_party", "unknown"] },
+              "confidence_basis": {
+                "type": "object",
+                "required": ["profile_id", "line_distance", "reasons"],
+                "properties": {
+                  "profile_id": { "type": "string" },
+                  "line_distance": { "type": "integer", "minimum": 0 },
+                  "reasons": { "type": "array", "items": { "type": "string" } }
+                },
+                "additionalProperties": false
+              },
               "taint_chain": {
                 "type": "array",
                 "items": { "type": "string" }
@@ -28,7 +64,45 @@
             "additionalProperties": false
           }
         },
-        "coverage": { "type": "object" }
+        "sources": { "type": "array", "items": { "type": "string" } },
+        "sinks": { "type": "array", "items": { "type": "string" } },
+        "coverage": {
+          "type": "object",
+          "required": ["scanned_files", "scanned_methods", "scanned_lines", "methods_with_sources", "methods_with_sinks", "candidate_flows", "retained_flows", "raw_candidate_flows", "first_party_candidate_flows", "mixed_ownership_candidate_flows", "ownership_excluded_flows", "source_family_counts", "sink_family_counts", "unsupported_constructs"],
+          "properties": {
+            "scanned_files": { "type": "integer", "minimum": 0 },
+            "scanned_methods": { "type": "integer", "minimum": 0 },
+            "scanned_lines": { "type": "integer", "minimum": 0 },
+            "methods_with_sources": { "type": "integer", "minimum": 0 },
+            "methods_with_sinks": { "type": "integer", "minimum": 0 },
+            "candidate_flows": { "type": "integer", "minimum": 0 },
+            "retained_flows": { "type": "integer", "minimum": 0 },
+            "raw_candidate_flows": { "type": "integer", "minimum": 0 },
+            "first_party_candidate_flows": { "type": "integer", "minimum": 0 },
+            "mixed_ownership_candidate_flows": { "type": "integer", "minimum": 0 },
+            "ownership_excluded_flows": { "type": "integer", "minimum": 0 },
+            "source_family_counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+            "sink_family_counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+            "unsupported_constructs": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": false
+        },
+        "profile": {
+          "type": "object",
+          "required": ["profile_id", "profile_version", "profile_hash", "source_count", "sink_count", "profile_path"],
+          "properties": {
+            "profile_id": { "type": "string" },
+            "profile_version": { "type": "string" },
+            "profile_hash": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+            "source_count": { "type": "integer", "minimum": 0 },
+            "sink_count": { "type": "integer", "minimum": 0 },
+            "profile_path": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "limitations": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "string" },
+        "tooling": { "type": "object" }
       },
       "additionalProperties": false
     },

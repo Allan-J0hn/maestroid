@@ -1,0 +1,102 @@
+{
+  "profile_id": "android-default",
+  "version": "1.0.0",
+  "description": "Deterministic Android-default dataflow source and sink profile for method-scoped static correlation.",
+  "third_party_prefixes": [
+    "android.",
+    "androidx.",
+    "kotlin.",
+    "kotlinx.",
+    "com.google.",
+    "com.facebook.",
+    "com.squareup.",
+    "okhttp3.",
+    "retrofit2.",
+    "org.apache."
+  ],
+  "limitations": [
+    "Propagation is deterministic and currently bounded to method-local analysis with assignment tracking.",
+    "Cross-method, reflection-heavy, and native-code flows are not modeled in this profile.",
+    "First-party ownership is prioritized when app package metadata is available."
+  ],
+  "barriers": [
+    {
+      "id": "sanitize",
+      "title": "Generic Sanitizer",
+      "pattern": "\\b(sanitize|redact|maskSensitive|hashSensitive|escapeHtml|htmlEncode)\\s*\\(",
+      "base_confidence": 1.0
+    }
+  ],
+  "unsupported_signals": [
+    {
+      "id": "reflection",
+      "title": "Reflection",
+      "pattern": "\\b(Class\\.forName|Method\\.invoke|getDeclaredMethod|DexClassLoader|PathClassLoader)\\b",
+      "base_confidence": 1.0
+    },
+    {
+      "id": "native_code",
+      "title": "Native Code",
+      "pattern": "\\b(System\\.loadLibrary|System\\.load|JNIEXPORT|native\\s+[A-Za-z_])",
+      "base_confidence": 1.0
+    }
+  ],
+  "sources": [
+    {
+      "id": "user_input",
+      "title": "User Input",
+      "pattern": "\\b(getText\\(|Editable|TextWatcher|InputMethodManager)",
+      "base_confidence": 0.88
+    },
+    {
+      "id": "intent",
+      "title": "Intent Data",
+      "pattern": "\\b(getIntent\\(|getStringExtra\\(|getExtras\\(|Intent\\.)",
+      "base_confidence": 0.9
+    },
+    {
+      "id": "external_storage",
+      "title": "External Storage",
+      "pattern": "\\b(Environment\\.getExternalStorage|MODE_WORLD_|/sdcard/)",
+      "base_confidence": 0.82
+    },
+    {
+      "id": "ipc",
+      "title": "IPC",
+      "pattern": "\\b(ContentResolver\\.|ContentProviderClient|Binder\\b|AIDL|Messenger\\b)",
+      "base_confidence": 0.8
+    },
+    {
+      "id": "network_response",
+      "title": "Network Response",
+      "pattern": "\\b(response\\.body\\(|onResponse\\(|Retrofit|OkHttpClient)",
+      "base_confidence": 0.78
+    }
+  ],
+  "sinks": [
+    {
+      "id": "network",
+      "title": "Network Egress",
+      "pattern": "\\b(HttpURLConnection|OkHttpClient|Retrofit|Socket\\b|URLConnection)",
+      "base_confidence": 0.92
+    },
+    {
+      "id": "logs",
+      "title": "Logging",
+      "pattern": "\\bLog\\.(d|i|w|e|v|wtf)\\(|System\\.out\\.print",
+      "base_confidence": 0.86
+    },
+    {
+      "id": "files",
+      "title": "File Writes",
+      "pattern": "\\b(openFileOutput\\(|FileOutputStream\\(|Files\\.write\\(|writeText\\()",
+      "base_confidence": 0.83
+    },
+    {
+      "id": "third_party_sdk",
+      "title": "Third-party SDK Egress",
+      "pattern": "\\b(Firebase|Crashlytics|Mixpanel|Amplitude|Branch\\.)",
+      "base_confidence": 0.85
+    }
+  ]
+}

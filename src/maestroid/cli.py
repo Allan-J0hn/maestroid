@@ -76,6 +76,11 @@ def _parse_args() -> argparse.Namespace:
         default="default",
         help="Exploitability profile shortcut (maps to a policy file)",
     )
+    parser.add_argument(
+        "--dataflow-source-sink-profile",
+        default="android-default",
+        help="Versioned dataflow source/sink profile id (default: android-default)",
+    )
     parser.add_argument("--enable-dataflow", action="store_true", help="Enable optional dataflow stage")
     parser.add_argument(
         "--enable-obfuscan-secrets",
@@ -112,6 +117,7 @@ def main() -> None:
         rule_pack_path=rule_pack_path,
         static_rule_families=tuple(args.rule_family) if args.rule_family else None,
         exploitability_profile=args.profile,
+        dataflow_source_sink_profile=args.dataflow_source_sink_profile,
         exploitability_policy_path=policy_path,
         enable_dataflow=args.enable_dataflow,
         enable_obfuscan_secrets=args.enable_obfuscan_secrets,
@@ -136,6 +142,7 @@ def main() -> None:
             enable_dataflow=config.enable_dataflow,
             strict_tools=config.strict_tools,
             exploitability_profile=config.exploitability_profile,
+            dataflow_source_sink_profile=config.dataflow_source_sink_profile,
             exploitability_policy_path=str(config.exploitability_policy_path),
         )
 
@@ -158,7 +165,9 @@ def main() -> None:
                     "profile": config.exploitability_profile,
                     "path": str(config.exploitability_policy_path),
                 },
+                "dataflow_source_sink_profile": config.dataflow_source_sink_profile,
                 "tooling": _collect_tooling_snapshot(context),
+                "artifact_loop": _build_artifact_loop(context, {"findings": []}),
                 "failure_reason": "Workflow did not produce findings payload",
             }
             write_json_artifact(config.output_dir, "run_manifest.json", failed_manifest)
@@ -168,8 +177,29 @@ def main() -> None:
         _validate_schema(findings_payload, schema)
 
         findings_artifact = write_json_artifact(config.output_dir, "findings.json", findings_payload)
+        _register_persisted_artifact(
+            context,
+            artifact_ref="artifact:report-generator:findings-json",
+            artifact=findings_artifact,
+            producer_skill="report-generator",
+        )
         report_markdown = context.payloads.get("report-generator", {}).get("report_md", "# Maestroid Report\n")
         report_artifact = write_text_artifact(config.output_dir, "report.md", report_markdown)
+        _register_persisted_artifact(
+            context,
+            artifact_ref="artifact:report-generator:report-md",
+            artifact=report_artifact,
+            producer_skill="report-generator",
+        )
+        overview_markdown = context.payloads.get("report-generator", {}).get("overview_md", "# APK Technical Overview\n")
+        overview_artifact = write_text_artifact(config.output_dir, "apk-overview.md", overview_markdown)
+        _register_persisted_artifact(
+            context,
+            artifact_ref="artifact:report-generator:overview-md",
+            artifact=overview_artifact,
+            producer_skill="report-generator",
+        )
+        artifact_loop = _build_artifact_loop(context, findings_payload)
 
         run_manifest = {
             "run_id": run_id,
@@ -179,6 +209,7 @@ def main() -> None:
             "artifacts": {
                 "findings": findings_artifact.__dict__,
                 "report": report_artifact.__dict__,
+                "apk_overview": overview_artifact.__dict__,
             },
             "workspace_ephemeral": True,
             "network_allowed": config.allow_network,
@@ -187,7 +218,9 @@ def main() -> None:
                 "profile": config.exploitability_profile,
                 "path": str(config.exploitability_policy_path),
             },
+            "dataflow_source_sink_profile": config.dataflow_source_sink_profile,
             "tooling": _collect_tooling_snapshot(context),
+            "artifact_loop": artifact_loop,
         }
         write_json_artifact(config.output_dir, "run_manifest.json", run_manifest)
 
@@ -195,6 +228,7 @@ def main() -> None:
         print(f"Terminal state: {terminal_state}")
         print(f"Findings: {findings_artifact.path}")
         print(f"Report: {report_artifact.path}")
+        print(f"APK overview: {overview_artifact.path}")
 
 
 def _resolve_exploitability_policy_path(explicit_path: Path | None, profile: str) -> Path:
@@ -227,6 +261,68 @@ def _validate_schema(instance: dict, schema: dict) -> None:
     jsonschema.validate(instance=instance, schema=schema)
 
 
+def _register_persisted_artifact(context: RunContext, artifact_ref: str, artifact, producer_skill: str) -> None:
+    context.artifacts[artifact.artifact_id] = artifact
+    context.artifact_registry[artifact_ref] = {
+        "artifact_id": artifact_ref,
+        "producer_skill": producer_skill,
+        "persisted": True,
+        "kind": "published-output",
+        "name": artifact.name,
+        "path": artifact.path,
+        "digest": artifact.digest,
+    }
+
+
+def _build_artifact_loop(context: RunContext, findings_payload: dict) -> dict:
+    registry = {key: dict(value) for key, value in sorted(context.artifact_registry.items())}
+    referenced_refs: set[str] = set()
+    findings_with_unresolved_refs: list[str] = []
+    by_finding: list[dict[str, object]] = []
+
+    for finding in findings_payload.get("findings", []):
+        if not isinstance(finding, dict):
+            continue
+        finding_id = str(finding.get("finding_id", "unknown"))
+        evidence = finding.get("evidence", {}) if isinstance(finding.get("evidence", {}), dict) else {}
+        provenance = finding.get("provenance", {}) if isinstance(finding.get("provenance", {}), dict) else {}
+        finding_refs = set()
+        for ref in evidence.get("artifact_refs", []):
+            if isinstance(ref, str) and ref:
+                finding_refs.add(ref)
+        artifact_id = provenance.get("artifact_id")
+        if isinstance(artifact_id, str) and artifact_id:
+            finding_refs.add(artifact_id)
+        for ref in provenance.get("parent_artifacts", []):
+            if isinstance(ref, str) and ref:
+                finding_refs.add(ref)
+
+        sorted_refs = sorted(finding_refs)
+        unresolved = [ref for ref in sorted_refs if ref not in registry]
+        referenced_refs.update(sorted_refs)
+        if unresolved:
+            findings_with_unresolved_refs.append(finding_id)
+        by_finding.append(
+            {
+                "finding_id": finding_id,
+                "artifact_refs": sorted_refs,
+                "unresolved_artifact_refs": unresolved,
+            }
+        )
+
+    return {
+        "artifact_registry": registry,
+        "skill_runs": list(context.skill_runs),
+        "evidence_coverage": {
+            "referenced_artifact_refs": sorted(referenced_refs),
+            "resolved_artifact_refs": sorted(ref for ref in referenced_refs if ref in registry),
+            "unresolved_artifact_refs": sorted(ref for ref in referenced_refs if ref not in registry),
+            "findings_with_unresolved_artifact_refs": sorted(findings_with_unresolved_refs),
+            "by_finding": sorted(by_finding, key=lambda item: str(item["finding_id"])),
+        },
+    }
+
+
 def _collect_tooling_snapshot(context: RunContext) -> dict:
     tool_specs = [
         {
@@ -237,6 +333,7 @@ def _collect_tooling_snapshot(context: RunContext) -> dict:
             "commands": {
                 "badging": ["dump", "badging", "<apk>"],
                 "xmltree": ["dump", "xmltree", "<apk>", "AndroidManifest.xml"],
+                "resources": ["dump", "--values", "resources", "<apk>"],
             },
         },
         {

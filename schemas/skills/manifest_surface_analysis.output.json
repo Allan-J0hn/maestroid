@@ -20,6 +20,7 @@
         "queries_visibility": { "type": "array", "items": { "type": "object" } },
         "cleartext_traffic_permitted": { "type": ["boolean", "null"] },
         "network_security_config": { "type": ["object", "null"] },
+        "application": { "type": "object" },
         "provenance": { "type": "object" },
         "warnings": { "type": "array", "items": { "type": "string" } },
         "notes": { "type": "string" },

@@ -1,6 +1,10 @@
 name: maestroid-openclaw-static
 version: 2.0.0
 engine: lobster
+description: >-
+  Target-state OpenClaw/Lobster control-plane workflow for maestroid.
+  This workflow mirrors the intended deterministic skill graph and bounded advisory stage,
+  but it is not the current runtime execution path used by the repository today.
 reproducible: true
 resumable: true
 entry: validate_input
@@ -138,6 +142,7 @@ states:
       allowed_ops: [deduplication, confidence_refinement, owasp_context, remediation_guidance]
       can_create_findings: false
       can_execute_tools: false
+      can_mutate_workflow: false
     failure_modes: [LLM_POLICY_BREACH, OUTPUT_SCHEMA_INVALID]
     checkpoint: write
     persist: [findings_triaged_json]

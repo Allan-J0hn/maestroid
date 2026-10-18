@@ -241,7 +241,57 @@
           "CWE-926"
         ]
       },
-      "remediation": "Set explicit permission or disable export unless required."
+      "remediation": "Set explicit permission or disable export unless required.",
+      "exposure_policy": {
+        "description": "Severity by exposure class. The class is derived from manifest facts (component type, enabled state, intent filters); components without manifest details keep the rule's base severity.",
+        "classes": {
+          "provider": {
+            "severity": "high",
+            "title": "Exported content provider without permission",
+            "remediation": "Require readPermission and writePermission (signature-level for internal data) or set android:exported=\"false\"; validate URIs, projections, selections and file paths in query, update and openFile."
+          },
+          "browsable": {
+            "severity": "medium",
+            "title": "Browsable deep link handler exported without permission",
+            "remediation": "Treat every URI component as untrusted: validate scheme, host and path, never load arbitrary URLs into WebViews or forward embedded intents, and prefer verified App Links over custom schemes."
+          },
+          "no_intent_filter": {
+            "severity": "medium",
+            "title": "Component exported without intent filter or permission",
+            "remediation": "Set android:exported=\"false\" unless another app must start this component; if one must, require a signature-level permission and validate all intent extras."
+          },
+          "service": {
+            "severity": "medium",
+            "title": "Exported service without permission",
+            "remediation": "Require a permission on the service (signature-level for internal APIs) and verify the caller in onBind and onStartCommand."
+          },
+          "receiver": {
+            "severity": "low",
+            "title": "Exported broadcast receiver without permission",
+            "remediation": "Require the broadcast's sender permission (for example the SMS Retriever SEND permission) or a signature-level permission, validate intent extras, and register the receiver at runtime if only the app sends to it."
+          },
+          "activity_intent_filter": {
+            "severity": "low",
+            "title": "Exported activity without permission",
+            "remediation": "Validate intent data and extras, do not forward embedded intents, and require a permission if only trusted apps should start this activity."
+          },
+          "launcher": {
+            "severity": "info",
+            "title": "Launcher activity exported without permission (expected)",
+            "remediation": "No change needed for the launcher entry point itself; validate any intent extras it reads."
+          },
+          "disabled": {
+            "severity": "info",
+            "title": "Disabled component exported without permission",
+            "remediation": "Confirm the app never enables this component at runtime, or remove the export."
+          }
+        },
+        "confidence_factors": {
+          "implicit_intent_filter_pre_api31_devices": 0.9,
+          "resource_reference_config_dependent": 0.85,
+          "unresolved_reference_assumed_exported": 0.6
+        }
+      }
     }
   ]
 }

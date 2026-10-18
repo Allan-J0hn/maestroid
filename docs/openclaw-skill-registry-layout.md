@@ -1,5 +1,9 @@
 # OpenClaw Skill Registry Layout
 
+This layout describes the target-state packaged OpenClaw registry for maestroid.
+
+At present, it is used to organize and validate the OpenClaw design pack that ships with the repository. The active APK runtime still executes the internal maestroid Python skill registry and workflow engine.
+
 ```text
 openclaw/
   skills/
@@ -51,7 +55,7 @@ schemas/
     *.output.json                    # per-skill typed output contracts
 
 workflows/
-  lobster.maestroid.workflow.yaml    # deterministic orchestration graph
+  lobster.maestroid.workflow.yaml    # target-state Lobster orchestration graph
 
 mappings/
   owasp/
@@ -69,3 +73,8 @@ models/
 - Registry is vendored in repository and loaded read-only.
 - Dynamic install and remote fetch are disabled during scan runs.
 - Workflow references skills by `{id, version}` and fails closed on mismatch.
+
+Adoption guidance:
+
+- preserve parity with the internal maestroid skill contracts before treating this registry as an execution source of truth
+- mirror mature deterministic behavior into this layout after runtime behavior and evaluation coverage are stable

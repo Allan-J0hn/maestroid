@@ -54,6 +54,10 @@ def _is_list(value: Any) -> bool:
     return isinstance(value, list)
 
 
+def _is_string_list(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
 def _is_str(value: Any) -> bool:
     return isinstance(value, str)
 
@@ -101,6 +105,23 @@ def _is_secret_match_list(value: Any) -> bool:
 
 def _is_dataflow_flow_list(value: Any) -> bool:
     _validate_dataflow_flow_list(value)
+    return True
+
+
+def _is_dataflow_coverage(value: Any) -> bool:
+    _validate_dataflow_coverage(value, path="payload.coverage")
+    return True
+
+
+def _is_dataflow_profile_ref(value: Any) -> bool:
+    _validate_dataflow_profile_ref(value, path="payload.profile")
+    return True
+
+
+def _is_tooling_map(value: Any) -> bool:
+    if not isinstance(value, dict):
+        return False
+    _validate_tooling_map(value, path="payload.tooling")
     return True
 
 
@@ -186,10 +207,13 @@ CONTRACTS: dict[str, SkillContract] = {
         output=PayloadSpec(
             required_fields=(
                 FieldSpec("flows", _is_dataflow_flow_list, "list[DataflowFlow]"),
-                FieldSpec("sources", _is_list, "list"),
-                FieldSpec("sinks", _is_list, "list"),
-                FieldSpec("coverage", _is_dict, "dict"),
+                FieldSpec("sources", _is_string_list, "list[str]"),
+                FieldSpec("sinks", _is_string_list, "list[str]"),
+                FieldSpec("coverage", _is_dataflow_coverage, "DataflowCoverage"),
+                FieldSpec("profile", _is_dataflow_profile_ref, "DataflowProfileRef"),
+                FieldSpec("limitations", _is_string_list, "list[str]"),
                 FieldSpec("notes", _is_str, "str"),
+                FieldSpec("tooling", _is_tooling_map, "dict"),
             )
         ),
     ),
@@ -268,6 +292,13 @@ CONTRACTS: dict[str, SkillContract] = {
                 required_fields=(
                     FieldSpec("exported_components", _is_list, "list"),
                 )
+            ),
+            "decompile-analysis": PayloadSpec(
+                required_fields=(
+                    FieldSpec("source_root", _is_str, "str"),
+                    FieldSpec("source_index", _is_list, "list"),
+                ),
+                optional=True,
             ),
             "llm-triage": PayloadSpec(
                 required_fields=(
@@ -424,6 +455,7 @@ def _validate_rule_match(value: Any, path: str) -> None:
     _require_non_empty_str(value, "engine_version", path)
     _require_non_empty_str(value, "file_path", path)
     _require_non_empty_str(value, "class_name", path)
+    _require_non_empty_str(value, "method_name", path)
     line_number = _require_int(value, "line_number", path)
     if line_number < 1:
         raise ContractValidationError(f"{path}.line_number must be >= 1")
@@ -485,14 +517,101 @@ def _validate_dataflow_flow(value: Any, path: str) -> None:
     if not isinstance(value, dict):
         raise ContractValidationError(f"{path} must be a dict")
 
+    _require_non_empty_str(value, "flow_id", path)
     _require_non_empty_str(value, "source", path)
     _require_non_empty_str(value, "sink", path)
     _require_non_empty_str(value, "path_summary", path)
     confidence = _require_number(value, "confidence", path)
     if not 0.0 <= confidence <= 1.0:
         raise ContractValidationError(f"{path}.confidence must be between 0 and 1")
-    if "taint_chain" in value:
-        _require_string_list(value, "taint_chain", path)
+    taint_chain = _require_string_list(value, "taint_chain", path)
+    if not taint_chain:
+        raise ContractValidationError(f"{path}.taint_chain must not be empty")
+    if "path_steps" in value:
+        _require_string_list(value, "path_steps", path)
+    if "barriers" in value:
+        _require_string_list(value, "barriers", path)
+    source_location = _require_dict(value, "source_location", path)
+    sink_location = _require_dict(value, "sink_location", path)
+    _validate_dataflow_location(source_location, f"{path}.source_location")
+    _validate_dataflow_location(sink_location, f"{path}.sink_location")
+    ownership = _require_non_empty_str(value, "ownership", path)
+    if ownership not in {"first_party", "third_party", "unknown"}:
+        raise ContractValidationError(f"{path}.ownership must be one of ['first_party', 'third_party', 'unknown']")
+    confidence_basis = _require_dict(value, "confidence_basis", path)
+    _require_non_empty_str(confidence_basis, "profile_id", f"{path}.confidence_basis")
+    line_distance = _require_int(confidence_basis, "line_distance", f"{path}.confidence_basis")
+    if line_distance < 0:
+        raise ContractValidationError(f"{path}.confidence_basis.line_distance must be >= 0")
+    reasons = _require_string_list(confidence_basis, "reasons", f"{path}.confidence_basis")
+    if not reasons:
+        raise ContractValidationError(f"{path}.confidence_basis.reasons must not be empty")
+
+
+def _validate_dataflow_location(value: dict[str, Any], path: str) -> None:
+    _require_non_empty_str(value, "file_path", path)
+    _require_non_empty_str(value, "class_name", path)
+    _require_non_empty_str(value, "method_name", path)
+    line_start = _require_int(value, "line_start", path)
+    line_end = _require_int(value, "line_end", path)
+    if line_start < 1:
+        raise ContractValidationError(f"{path}.line_start must be >= 1")
+    if line_end < line_start:
+        raise ContractValidationError(f"{path}.line_end must be >= line_start")
+
+
+def _validate_dataflow_coverage(value: Any, path: str) -> None:
+    if not isinstance(value, dict):
+        raise ContractValidationError(f"{path} must be a dict")
+
+    for key in [
+        "scanned_files",
+        "scanned_methods",
+        "scanned_lines",
+        "methods_with_sources",
+        "methods_with_sinks",
+        "candidate_flows",
+        "retained_flows",
+        "raw_candidate_flows",
+        "first_party_candidate_flows",
+        "mixed_ownership_candidate_flows",
+        "ownership_excluded_flows",
+    ]:
+        number = _require_int(value, key, path)
+        if number < 0:
+            raise ContractValidationError(f"{path}.{key} must be >= 0")
+
+    source_family_counts = _require_dict(value, "source_family_counts", path)
+    for key, count in source_family_counts.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ContractValidationError(f"{path}.source_family_counts keys must be non-empty strings")
+        if not _is_int(count) or int(count) < 0:
+            raise ContractValidationError(f"{path}.source_family_counts values must be non-negative ints")
+
+    sink_family_counts = _require_dict(value, "sink_family_counts", path)
+    for key, count in sink_family_counts.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ContractValidationError(f"{path}.sink_family_counts keys must be non-empty strings")
+        if not _is_int(count) or int(count) < 0:
+            raise ContractValidationError(f"{path}.sink_family_counts values must be non-negative ints")
+
+    _require_string_list(value, "unsupported_constructs", path)
+
+
+def _validate_dataflow_profile_ref(value: Any, path: str) -> None:
+    if not isinstance(value, dict):
+        raise ContractValidationError(f"{path} must be a dict")
+
+    _require_non_empty_str(value, "profile_id", path)
+    _require_non_empty_str(value, "profile_version", path)
+    profile_hash = _require_non_empty_str(value, "profile_hash", path)
+    if len(profile_hash) != 64 or any(ch not in "0123456789abcdefABCDEF" for ch in profile_hash):
+        raise ContractValidationError(f"{path}.profile_hash must be a 64-character hex string")
+    source_count = _require_int(value, "source_count", path)
+    sink_count = _require_int(value, "sink_count", path)
+    if source_count < 0 or sink_count < 0:
+        raise ContractValidationError(f"{path}.source_count and sink_count must be >= 0")
+    _require_non_empty_str(value, "profile_path", path)
 
 
 def _validate_apk_unpack_payload(value: Any, path: str) -> None:
@@ -564,6 +683,8 @@ def _validate_manifest_analysis_payload(value: Any, path: str) -> None:
         if not isinstance(network_security_config, dict):
             raise ContractValidationError(f"{path}.network_security_config must be dict | None")
         _require_non_empty_str(network_security_config, "resource", f"{path}.network_security_config")
+    if "application" in value and not isinstance(value["application"], dict):
+        raise ContractValidationError(f"{path}.application must be dict")
     provenance = _require_dict(value, "provenance", path)
     _require_non_empty_str(provenance, "source", f"{path}.provenance")
     _require_non_empty_str(provenance, "confidence", f"{path}.provenance")

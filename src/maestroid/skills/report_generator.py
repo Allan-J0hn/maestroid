@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Any, cast
 
-from maestroid.models import ApkUnpackPayload, LLMTriagePayload, ManifestAnalysisPayload, ReportGeneratorPayload, SkillResult, TriagedFinding
+from maestroid.analysis.code_index import build_code_index
+from maestroid.analysis.ownership import build_ownership_index
+from maestroid.models import ApkUnpackPayload, DecompileAnalysisPayload, LLMTriagePayload, ManifestAnalysisPayload, ReportGeneratorPayload, SkillResult, TriagedFinding
 from maestroid.skills.base import Skill, SkillMeta
 
 
@@ -13,6 +16,7 @@ class ReportGeneratorSkill(Skill):
     def run(self, context) -> SkillResult:
         apk_payload = cast(ApkUnpackPayload, context.payloads["apk-unpack"])
         attack_surface_payload = cast(ManifestAnalysisPayload, context.payloads["manifest-analysis"])
+        decompile_payload = cast(DecompileAnalysisPayload | None, context.payloads.get("decompile-analysis"))
         triage_payload = cast(LLMTriagePayload, context.payloads["llm-triage"])
         findings: list[TriagedFinding] = list(triage_payload["findings"])
 
@@ -74,18 +78,115 @@ class ReportGeneratorSkill(Skill):
             },
         }
 
-        report_md = self._build_markdown(findings_json)
+        overview = self._build_overview(apk_payload, attack_surface_payload, decompile_payload)
+        overview_md = self._build_overview_markdown(apk_payload, overview)
+        report_md = self._build_markdown(findings_json, overview)
         payload: ReportGeneratorPayload = {
             "findings_json": findings_json,
             "report_md": report_md,
+            "overview_md": overview_md,
         }
         return SkillResult(
             status="success",
+            produced_artifact_refs=[
+                "artifact:report-generator:findings-json",
+                "artifact:report-generator:report-md",
+                "artifact:report-generator:overview-md",
+            ],
             structured_payload=payload,
             meta=self._meta("report-v1"),
         )
 
-    def _build_markdown(self, findings_json: dict) -> str:
+    def _build_overview(
+        self,
+        apk_payload: ApkUnpackPayload,
+        manifest_payload: ManifestAnalysisPayload,
+        decompile_payload: DecompileAnalysisPayload | None,
+    ) -> dict[str, Any]:
+        component_details = [item for item in manifest_payload.get("component_details", []) if isinstance(item, dict)]
+        deep_links = [item for item in manifest_payload.get("deep_links", []) if isinstance(item, dict)]
+        queries_visibility = [item for item in manifest_payload.get("queries_visibility", []) if isinstance(item, dict)]
+        exported_components = [item for item in manifest_payload.get("exported_components", []) if isinstance(item, dict)]
+
+        component_counts = Counter(str(item.get("component_type", "unknown")) for item in component_details)
+        exported_without_permission = sorted(
+            str(item.get("name", "unknown"))
+            for item in exported_components
+            if item.get("exported") and not item.get("permission")
+        )
+
+        component_map: dict[str, dict[str, Any]] = {
+            str(item.get("class_name", "unknown")): item for item in component_details if item.get("class_name")
+        }
+        deep_link_map: dict[str, list[str]] = {}
+        for entry in deep_links:
+            component_name = str(entry.get("component", "unknown"))
+            uri_pattern = str(entry.get("uri_pattern") or "unspecified")
+            deep_link_map.setdefault(component_name, []).append(uri_pattern)
+
+        declared_interactions: list[dict[str, Any]] = []
+        for component_name, details in sorted(component_map.items()):
+            interaction: dict[str, Any] = {
+                "component": component_name,
+                "type": str(details.get("component_type", "unknown")),
+                "exported": bool(details.get("exported", False)),
+                "permission": details.get("permission"),
+                "process": details.get("process"),
+                "deep_links": sorted(set(deep_link_map.get(component_name, []))),
+            }
+            declared_interactions.append(interaction)
+
+        code_summary: dict[str, Any] = {
+            "available": False,
+            "total_files": 0,
+            "total_lines": 0,
+            "languages": {},
+            "ownership": {},
+            "first_party_packages": [],
+            "manifest_backed_components": [],
+        }
+        if decompile_payload:
+            code_index = build_code_index(decompile_payload)
+            ownership_index = build_ownership_index(code_index, apk_payload["package_name"])
+            language_counts = Counter(code_file.language for code_file in code_index.iter_files())
+            ownership_counts = Counter(attribution.kind for attribution in ownership_index.attributions)
+            first_party_packages = sorted(
+                {
+                    attribution.package_prefix
+                    for attribution in ownership_index.attributions
+                    if attribution.kind == "first_party" and attribution.package_prefix
+                }
+            )
+            indexed_classes = {code_file.class_name for code_file in code_index.iter_files()}
+            manifest_backed_components = sorted(
+                component_name for component_name in component_map.keys() if component_name in indexed_classes
+            )
+            code_summary = {
+                "available": True,
+                "total_files": len(code_index.iter_files()),
+                "total_lines": sum(code_file.line_count for code_file in code_index.iter_files()),
+                "languages": dict(sorted(language_counts.items())),
+                "ownership": dict(sorted(ownership_counts.items())),
+                "first_party_packages": first_party_packages[:8],
+                "manifest_backed_components": manifest_backed_components,
+            }
+
+        return {
+            "component_counts": dict(sorted(component_counts.items())),
+            "exported_without_permission": exported_without_permission,
+            "deep_link_count": len(deep_links),
+            "queries_visibility_count": len(queries_visibility),
+            "custom_permission_count": len(manifest_payload.get("custom_permissions", [])),
+            "provider_authority_count": len(manifest_payload.get("provider_authorities", [])),
+            "cleartext_traffic_permitted": manifest_payload.get("cleartext_traffic_permitted"),
+            "network_security_config": manifest_payload.get("network_security_config"),
+            "file_provider": manifest_payload.get("file_provider"),
+            "warnings": list(manifest_payload.get("warnings", [])),
+            "declared_interactions": declared_interactions,
+            "code_summary": code_summary,
+        }
+
+    def _build_markdown(self, findings_json: dict, overview: dict[str, Any]) -> str:
         apk = findings_json["apk"]
         summary = findings_json["summary"]
         lines = [
@@ -98,15 +199,77 @@ class ReportGeneratorSkill(Skill):
             f"- Severity breakdown: {summary['by_severity']}",
             f"- Priority breakdown: {summary.get('by_priority', {'P1': 0, 'P2': 0, 'P3': 0})}",
             "",
-            "## Technical Findings",
+            "## APK Technical Overview",
+            f"- Runtime identity: package={apk['package_name']} version={apk['version_name']} ({apk['version_code']})",
+            f"- Platform targeting: minSdk={apk['min_sdk']} targetSdk={apk['target_sdk']}",
+            f"- Component mix: {overview['component_counts']}",
+            f"- Exported components without permission: {len(overview['exported_without_permission'])}",
+            f"- Deep link handlers: {overview['deep_link_count']}",
+            f"- Content provider authorities: {overview['provider_authority_count']}",
+            f"- Package visibility declarations: {overview['queries_visibility_count']}",
+            f"- Cleartext traffic permitted: {overview['cleartext_traffic_permitted']}",
+            f"- Network security config: {overview['network_security_config'] or 'none declared'}",
         ]
+
+        if overview["file_provider"]:
+            lines.append(f"- FileProvider: {overview['file_provider']}")
+
+        code_summary = overview["code_summary"]
+        if code_summary["available"]:
+            lines.extend(
+                [
+                    f"- Decompiled source footprint: {code_summary['total_files']} files / {code_summary['total_lines']} lines",
+                    f"- Language mix: {code_summary['languages']}",
+                    f"- Ownership mix: {code_summary['ownership']}",
+                ]
+            )
+            if code_summary["first_party_packages"]:
+                lines.append(f"- First-party package prefixes: {code_summary['first_party_packages']}")
+            if code_summary["manifest_backed_components"]:
+                lines.append(f"- Manifest components backed by decompiled code: {code_summary['manifest_backed_components']}")
+        else:
+            lines.append("- Decompiled source footprint: unavailable")
+
+        if overview["warnings"]:
+            lines.append(f"- Manifest warnings: {overview['warnings']}")
+
+        lines.extend(
+            [
+                "",
+                "## Declared Interaction Points",
+            ]
+        )
+
+        if not overview["declared_interactions"]:
+            lines.append("- No component interaction points recovered from the manifest.")
+        else:
+            for interaction in overview["declared_interactions"][:12]:
+                descriptor = (
+                    f"- {interaction['type']} {interaction['component']}"
+                    f" exported={interaction['exported']} permission={interaction['permission'] or 'none'}"
+                )
+                if interaction.get("process"):
+                    descriptor += f" process={interaction['process']}"
+                lines.append(descriptor)
+                if interaction["deep_links"]:
+                    lines.append(f"  deep_links={interaction['deep_links']}")
+
+        lines.extend(
+            [
+                "",
+                "## Technical Findings",
+            ]
+        )
         if not findings_json["findings"]:
             lines.append("- No findings detected in scaffold run.")
         else:
-            for finding in findings_json["findings"]:
+            for finding in sorted(findings_json["findings"], key=_report_order):
+                location = finding.get("location", {})
                 lines.extend(
                     [
                         f"### {finding['title']}",
+                        f"- Location: {location.get('class_name', 'unknown')} "
+                        f"({location.get('file_path', 'unknown')}:{location.get('line_start', 0)})",
                         f"- Severity: {finding['severity']}",
                         f"- Confidence: {finding['confidence']}",
                         f"- Priority: {finding.get('exploitability', {}).get('tier', 'P3')}",
@@ -114,6 +277,7 @@ class ReportGeneratorSkill(Skill):
                         f"- Category: {finding['category']}",
                         f"- Evidence: {finding['evidence']['summary']}",
                         f"- Rationale: {finding.get('exploitability', {}).get('rationale', 'n/a')}",
+                        f"- Remediation: {finding.get('remediation', {}).get('summary', 'n/a')}",
                         "",
                     ]
                 )
@@ -127,3 +291,81 @@ class ReportGeneratorSkill(Skill):
             ]
         )
         return "\n".join(lines) + "\n"
+
+    def _build_overview_markdown(self, apk: ApkUnpackPayload, overview: dict[str, Any]) -> str:
+        lines = [
+            "# APK Technical Overview",
+            "",
+            "## Identity",
+            f"- Package: {apk['package_name']}",
+            f"- Version: {apk['version_name']} ({apk['version_code']})",
+            f"- SDK: minSdk={apk['min_sdk']} targetSdk={apk['target_sdk']}",
+            "",
+            "## Attack Surface Summary",
+            f"- Component mix: {overview['component_counts']}",
+            f"- Exported components without permission: {len(overview['exported_without_permission'])}",
+            f"- Deep link handlers: {overview['deep_link_count']}",
+            f"- Content provider authorities: {overview['provider_authority_count']}",
+            f"- Custom permissions declared: {overview['custom_permission_count']}",
+            f"- Package visibility declarations: {overview['queries_visibility_count']}",
+            f"- Cleartext traffic permitted: {overview['cleartext_traffic_permitted']}",
+            f"- Network security config: {overview['network_security_config'] or 'none declared'}",
+        ]
+
+        if overview["file_provider"]:
+            lines.append(f"- FileProvider: {overview['file_provider']}")
+
+        if overview["warnings"]:
+            lines.append(f"- Manifest warnings: {overview['warnings']}")
+
+        code_summary = overview["code_summary"]
+        lines.extend(["", "## Code Footprint"])
+        if code_summary["available"]:
+            lines.extend(
+                [
+                    f"- Decompiled files: {code_summary['total_files']}",
+                    f"- Decompiled lines: {code_summary['total_lines']}",
+                    f"- Language mix: {code_summary['languages']}",
+                    f"- Ownership mix: {code_summary['ownership']}",
+                ]
+            )
+            if code_summary["first_party_packages"]:
+                lines.append(f"- First-party package prefixes: {code_summary['first_party_packages']}")
+            if code_summary["manifest_backed_components"]:
+                lines.append(f"- Manifest components backed by decompiled code: {code_summary['manifest_backed_components']}")
+        else:
+            lines.append("- Decompiled source footprint unavailable")
+
+        lines.extend(["", "## Declared Interaction Points"])
+        if not overview["declared_interactions"]:
+            lines.append("- No component interaction points recovered from the manifest.")
+        else:
+            for interaction in overview["declared_interactions"][:20]:
+                lines.append(
+                    f"- {interaction['type']} {interaction['component']} exported={interaction['exported']} permission={interaction['permission'] or 'none'}"
+                )
+                if interaction.get("process"):
+                    lines.append(f"  process={interaction['process']}")
+                if interaction["deep_links"]:
+                    lines.append(f"  deep_links={interaction['deep_links']}")
+
+        if overview["exported_without_permission"]:
+            lines.extend(["", "## Priority Review Targets"])
+            for component_name in overview["exported_without_permission"][:20]:
+                lines.append(f"- Review exported component without permission: {component_name}")
+
+        return "\n".join(lines) + "\n"
+
+
+_SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+
+
+def _report_order(finding: dict[str, Any]) -> tuple[str, float, int, str]:
+    # Highest priority first; finding_id keeps the order deterministic.
+    exploitability = finding.get("exploitability", {})
+    return (
+        str(exploitability.get("tier", "P3")),
+        -float(exploitability.get("score", 0.0)),
+        _SEVERITY_RANK.get(str(finding.get("severity")), len(_SEVERITY_RANK)),
+        str(finding.get("finding_id", "")),
+    )

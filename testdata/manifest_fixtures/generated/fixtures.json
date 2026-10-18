@@ -1,0 +1,23 @@
+{
+  "aapt2_version": "Android Asset Packaging Tool (aapt) 2.20-13193326",
+  "aapt_version": "Android Asset Packaging Tool, v0.2-13193326",
+  "android_jar": "android-36",
+  "fixtures": {
+    "app_permission": {
+      "apk_sha256": "41b7e346b0941976b9cfff34833976869d8ff99c796ed0e2c06d725a60242b91",
+      "source": "src/app_permission"
+    },
+    "legacy_provider": {
+      "apk_sha256": "c434e01a021053e98f4047e9f6349f4a7fdced13e6456ca0f10c00412605a36a",
+      "source": "src/legacy_provider"
+    },
+    "semantics": {
+      "apk_sha256": "eb872381d767f54785148d7aa9270141d2e96469830f31b2d2d6f943cbce08fe",
+      "source": "src/semantics"
+    },
+    "semantics_obfuscated": {
+      "apk_sha256": "105b89bdc8172dbb02c8dc0de8802898ad14ba64aeefb0552e575c748b465531",
+      "source": "src/semantics"
+    }
+  }
+}

@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from maestroid.analysis import AnalysisBundle
+from maestroid.detectors.base import DetectorFamily
+from maestroid.detectors.factories import build_registry_for_family, build_rule_engine_registry
+from maestroid.detectors.runtime import DetectorRuntime
 from maestroid.models import RunContext
 from maestroid.skills.rule_engine import RuleEngineSkill
 
@@ -75,6 +79,7 @@ def test_rule_pack_v1_expected_rule_ids(tmp_path: Path) -> None:
             "MST-EXPORT-001",
         ]
     )
+    assert len(matches) == len(expected)
     assert rule_ids == expected
 
 
@@ -121,3 +126,52 @@ def test_rule_engine_can_load_selected_family_packs(tmp_path: Path) -> None:
     assert result.structured_payload["ruleset"] == "static-rule-families:webview-browser,network-trust@1.0.0"
     rule_ids = sorted({match["rule_id"] for match in result.structured_payload["matches"]})
     assert rule_ids == ["MST-NET-001", "MST-WEBVIEW-001"]
+
+
+def test_api_misuse_family_is_rejected_from_shipped_factory_path() -> None:
+    try:
+        build_registry_for_family(DetectorFamily.API_MISUSE)
+    except ValueError as exc:
+        assert "experimental and not part of the shipped pipeline" in str(exc)
+        assert "rule-pack patterns path" in str(exc)
+        return
+
+    raise AssertionError("Expected API_MISUSE family to remain rejected from shipped factory path")
+
+
+def test_shipped_rule_engine_uses_android_aware_detector_for_webview_rules(tmp_path: Path) -> None:
+    source_root = tmp_path / "decompiled"
+    source_root.mkdir(parents=True, exist_ok=True)
+    code_file = source_root / "com" / "example" / "WebViewUsage.java"
+    code_file.parent.mkdir(parents=True, exist_ok=True)
+    code_file.write_text(
+        "\n".join(
+            [
+                "class WebViewUsage {",
+                "    void configure(android.webkit.WebView webView, Object bridge) {",
+                "        webView.getSettings().setJavaScriptEnabled(true);",
+                "        webView.addJavascriptInterface(bridge, \"bridge\");",
+                "    }",
+                "}",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    context = _make_context(tmp_path, source_root)
+    bundle = AnalysisBundle.from_context(context)
+    registry, _ = build_rule_engine_registry()
+    runtime = DetectorRuntime(registry)
+
+    executions = runtime.run_all(bundle)
+    webview_matches = [
+        match
+        for execution in executions
+        for match in execution.matches
+        if match.get("rule_id") in {"MST-WEBVIEW-001", "MST-WEBVIEW-002"}
+    ]
+
+    assert {match["detector_id"] for match in webview_matches} == {"patterns.android_api_rule_pack"}
+    assert {match["detector_family"] for match in webview_matches} == {"patterns"}
+    assert {match["primary_location"]["method_name"] for match in webview_matches} == {"configure"}
+    assert sorted(match["rule_id"] for match in webview_matches) == ["MST-WEBVIEW-001", "MST-WEBVIEW-002"]

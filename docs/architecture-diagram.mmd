@@ -8,7 +8,7 @@ flowchart TD
     F1 --> G[findings-normalizer]
     F2 --> G
     G --> H{Dataflow enabled}
-    H -->|yes| I[dataflow-analysis FlowDroid]
+    H -->|yes| I[dataflow-analysis profile-backed]
     H -->|no| J[risk-scorer]
     I --> J
     J --> K[LLM Triage constrained]

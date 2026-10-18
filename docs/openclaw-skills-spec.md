@@ -1,4 +1,8 @@
-# OpenClaw Skills Specification (Mandatory)
+# OpenClaw Skills Specification (Target-State Mandatory Contract Pack)
+
+This specification describes the target-state OpenClaw skill contract surface for maestroid.
+
+It is currently used as design and validation material in this repository. The active APK runtime still executes the internal maestroid Python skills and workflow engine. Any migration to OpenClaw should preserve the same evidence-backed behavior and artifact contracts.
 
 All skills are deterministic unless explicitly marked advisory (`bounded_llm_triage`).
 Common input envelope:
@@ -55,9 +59,9 @@ Common output envelope:
 ## 6) dataflow_analysis
 - Purpose: source-to-sink static flow extraction (optional workflow branch).
 - Input schema: `{input_apk_ref: string, source_sink_profile: string}`
-- Output schema: `{flows[], coverage}`
-- Allowed tools: `analysis.flowdroid`
-- File access: read input APK/decompiled; write `artifacts/dataflow_findings.json`
+- Output schema: `{flows[], sources[], sinks[], coverage, profile, limitations, notes, tooling}`
+- Allowed tools: `analysis.profiled_static_dataflow`
+- File access: read input APK/decompiled; publish logical artifact ref `artifact:dataflow-analysis:raw`
 - Network: denied
 - Write outside workspace: no
 
@@ -116,11 +120,11 @@ Common output envelope:
 - Write outside workspace: no
 
 ## Bounded advisory step: bounded_llm_triage
-- Purpose: deduplication, confidence refinement, OWASP context explanation, remediation language.
+- Purpose: deduplication, confidence refinement, OWASP context explanation, remediation language, and analyst-facing prioritization over existing evidence.
 - Input schema: `{findings_scored_ref}`
 - Output schema: `{findings_triaged[]}`
 - Allowed tools: `llm.structured_reasoning`
 - File access: read scored findings; write `artifacts/findings_triaged.json`
 - Network: denied
 - Write outside workspace: no
-- Guardrails: cannot add finding IDs, cannot modify workflow, cannot execute tools.
+- Guardrails: cannot add finding IDs, cannot modify workflow, cannot execute tools, cannot create unsupported claims from raw APK content.

@@ -11,13 +11,14 @@ from maestroid.workflow_engine import WorkflowEngine, WorkflowError
 
 
 class DummySkill:
-    def __init__(self, payload: dict) -> None:
+    def __init__(self, payload: dict, produced_artifact_refs: list[str] | None = None) -> None:
         self.payload = payload
+        self.produced_artifact_refs = produced_artifact_refs or []
         self.was_run = False
 
     def run(self, context: RunContext) -> SkillResult:
         self.was_run = True
-        return SkillResult(status="success", structured_payload=self.payload)
+        return SkillResult(status="success", produced_artifact_refs=list(self.produced_artifact_refs), structured_payload=self.payload)
 
 
 def _make_context(workspace: Path) -> RunContext:
@@ -103,7 +104,7 @@ def _base_detector_finding() -> dict:
             "run_id": "run-test-contracts",
             "skill": "dataflow-analysis",
             "artifact_id": "artifact:dataflow-analysis:raw",
-            "parent_artifacts": [],
+            "parent_artifacts": ["artifact:dataflow-analysis:raw"],
         },
     }
 
@@ -146,6 +147,7 @@ def _base_rule_match() -> dict:
         "engine_version": "0.2.0",
         "file_path": "com/example/MainActivity.java",
         "class_name": "com.example.MainActivity",
+        "method_name": "configure",
         "line_number": 12,
         "snippet": "webView.getSettings().setJavaScriptEnabled(true);",
         "component_name": None,
@@ -189,11 +191,43 @@ def _base_secret_match() -> dict:
 
 def _base_dataflow_flow() -> dict:
     return {
+        "flow_id": "df-123456789abc",
         "source": "intent",
         "sink": "network",
         "path_summary": "com.example.MainActivity.sendData [com/example/MainActivity.java:10 -> com/example/MainActivity.java:18]",
         "confidence": 0.9,
         "taint_chain": ["source:intent@10", "assign:payload@12", "sink:network@18"],
+        "source_location": {
+            "file_path": "com/example/MainActivity.java",
+            "class_name": "com.example.MainActivity",
+            "method_name": "sendData",
+            "line_start": 10,
+            "line_end": 10,
+        },
+        "sink_location": {
+            "file_path": "com/example/MainActivity.java",
+            "class_name": "com.example.MainActivity",
+            "method_name": "sendData",
+            "line_start": 18,
+            "line_end": 18,
+        },
+        "ownership": "first_party",
+        "confidence_basis": {
+            "profile_id": "android-default",
+            "line_distance": 8,
+            "reasons": ["source:intent", "sink:network", "ownership:first_party"],
+        },
+    }
+
+
+def _base_dataflow_profile_ref() -> dict:
+    return {
+        "profile_id": "android-default",
+        "profile_version": "1.0.0",
+        "profile_hash": "a" * 64,
+        "source_count": 5,
+        "sink_count": 4,
+        "profile_path": "rules/dataflow-profiles/android-default-v1.json",
     }
 
 
@@ -260,8 +294,26 @@ def test_workflow_rejects_missing_required_input_payload_field(tmp_path: Path) -
             "flows": [],
             "sources": [],
             "sinks": [],
-            "coverage": {"scanned_files": 0},
+            "coverage": {
+                "scanned_files": 0,
+                "scanned_methods": 0,
+                "scanned_lines": 0,
+                "methods_with_sources": 0,
+                "methods_with_sinks": 0,
+                "candidate_flows": 0,
+                "retained_flows": 0,
+                "raw_candidate_flows": 0,
+                "first_party_candidate_flows": 0,
+                "mixed_ownership_candidate_flows": 0,
+                "ownership_excluded_flows": 0,
+                "source_family_counts": {},
+                "sink_family_counts": {},
+                "unsupported_constructs": [],
+            },
+            "profile": _base_dataflow_profile_ref(),
+            "limitations": [],
             "notes": "ok",
+            "tooling": {},
         }
     )
 
@@ -305,6 +357,33 @@ def test_workflow_rejects_invalid_skill_output_payload(tmp_path: Path) -> None:
     assert skill.was_run is True
 
 
+def test_workflow_records_skill_artifact_refs(tmp_path: Path) -> None:
+    workflow_path = _write_workflow(tmp_path, "manifest-analysis")
+    skill = DummySkill(_base_manifest_analysis_payload(), produced_artifact_refs=["artifact:manifest-analysis:attack-surface"])
+    context = _make_context(tmp_path)
+    context.payloads["apk-unpack"] = _base_apk_unpack_payload()
+    engine = WorkflowEngine(workflow_path, {"manifest-analysis": skill})
+
+    terminal_state = engine.run(context)
+
+    assert terminal_state == "done"
+    assert context.skill_runs == [
+        {
+            "skill": "manifest-analysis",
+            "status": "success",
+            "input_artifact_refs": [],
+            "produced_artifact_refs": ["artifact:manifest-analysis:attack-surface"],
+            "meta": {},
+        }
+    ]
+    assert context.artifact_registry["artifact:manifest-analysis:attack-surface"] == {
+        "artifact_id": "artifact:manifest-analysis:attack-surface",
+        "producer_skill": "manifest-analysis",
+        "persisted": False,
+        "kind": "skill-output",
+    }
+
+
 def test_findings_normalizer_contract_allows_missing_optional_dataflow_payload() -> None:
     validate_skill_inputs(
         "findings-normalizer",
@@ -337,6 +416,20 @@ def test_rule_engine_output_rejects_invalid_rule_match() -> None:
     invalid_match["severity"] = "severe"
 
     with pytest.raises(ContractValidationError, match="severity"):
+        validate_skill_output(
+            "rule-engine",
+            {
+                "matches": [invalid_match],
+                "ruleset": "rule-pack@v1",
+            },
+        )
+
+
+def test_rule_engine_output_rejects_missing_method_name() -> None:
+    invalid_match = _base_rule_match()
+    invalid_match.pop("method_name")
+
+    with pytest.raises(ContractValidationError, match="method_name"):
         validate_skill_output(
             "rule-engine",
             {
@@ -381,8 +474,26 @@ def test_dataflow_analysis_output_requires_valid_flows() -> None:
             "flows": [_base_dataflow_flow()],
             "sources": ["intent"],
             "sinks": ["network"],
-            "coverage": {"scanned_files": 1},
+            "coverage": {
+                "scanned_files": 1,
+                "scanned_methods": 1,
+                "scanned_lines": 10,
+                "methods_with_sources": 1,
+                "methods_with_sinks": 1,
+                "candidate_flows": 1,
+                "retained_flows": 1,
+                "raw_candidate_flows": 1,
+                "first_party_candidate_flows": 1,
+                "mixed_ownership_candidate_flows": 0,
+                "ownership_excluded_flows": 0,
+                "source_family_counts": {"intent": 1},
+                "sink_family_counts": {"network": 1},
+                "unsupported_constructs": [],
+            },
+            "profile": _base_dataflow_profile_ref(),
+            "limitations": ["method-local only"],
             "notes": "ok",
+            "tooling": {},
         },
     )
 
@@ -398,8 +509,26 @@ def test_dataflow_analysis_output_rejects_invalid_flow() -> None:
                 "flows": [invalid_flow],
                 "sources": ["intent"],
                 "sinks": ["network"],
-                "coverage": {"scanned_files": 1},
+                "coverage": {
+                    "scanned_files": 1,
+                    "scanned_methods": 1,
+                    "scanned_lines": 10,
+                    "methods_with_sources": 1,
+                    "methods_with_sinks": 1,
+                    "candidate_flows": 1,
+                    "retained_flows": 1,
+                    "raw_candidate_flows": 1,
+                    "first_party_candidate_flows": 1,
+                    "mixed_ownership_candidate_flows": 0,
+                    "ownership_excluded_flows": 0,
+                    "source_family_counts": {"intent": 1},
+                    "sink_family_counts": {"network": 1},
+                    "unsupported_constructs": [],
+                },
+                "profile": _base_dataflow_profile_ref(),
+                "limitations": ["method-local only"],
                 "notes": "ok",
+                "tooling": {},
             },
         )
 

@@ -1,0 +1,104 @@
+{
+  "run_id": "run-synthetic-webview-e2e",
+  "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "terminal_state": "completed_review_required",
+  "created_at": "2026-03-17T00:00:01+00:00",
+  "network_allowed": false,
+  "strict_tools": false,
+  "workspace_ephemeral": true,
+  "artifacts": {
+    "findings": {
+      "artifact_id": "artifact:findings.json:syntheticwebview",
+      "name": "findings.json",
+      "path": "testdata/evaluation/api-misuse-webview/findings.json",
+      "digest": "synthetic"
+    },
+    "report": {
+      "artifact_id": "artifact:report.md:syntheticwebview",
+      "name": "report.md",
+      "path": "testdata/evaluation/api-misuse-webview/report.md",
+      "digest": "synthetic"
+    }
+  },
+  "artifact_loop": {
+    "artifact_registry": {
+      "artifact:rule-engine:raw": {
+        "artifact_id": "artifact:rule-engine:raw",
+        "producer_skill": "rule-engine",
+        "persisted": false,
+        "kind": "skill-output"
+      },
+      "artifact:findings-normalizer:normalized": {
+        "artifact_id": "artifact:findings-normalizer:normalized",
+        "producer_skill": "findings-normalizer",
+        "persisted": false,
+        "kind": "skill-output"
+      },
+      "artifact:risk-scorer:scored": {
+        "artifact_id": "artifact:risk-scorer:scored",
+        "producer_skill": "risk-scorer",
+        "persisted": false,
+        "kind": "skill-output"
+      },
+      "artifact:report-generator:findings-json": {
+        "artifact_id": "artifact:report-generator:findings-json",
+        "producer_skill": "report-generator",
+        "persisted": true,
+        "kind": "persisted-artifact",
+        "name": "findings.json",
+        "path": "testdata/evaluation/api-misuse-webview/findings.json"
+      }
+    },
+    "skill_runs": [
+      {
+        "skill": "rule-engine",
+        "status": "success",
+        "input_artifact_refs": [],
+        "produced_artifact_refs": [
+          "artifact:rule-engine:raw"
+        ],
+        "meta": {}
+      },
+      {
+        "skill": "findings-normalizer",
+        "status": "success",
+        "input_artifact_refs": [
+          "artifact:rule-engine:raw"
+        ],
+        "produced_artifact_refs": [
+          "artifact:findings-normalizer:normalized"
+        ],
+        "meta": {}
+      },
+      {
+        "skill": "risk-scorer",
+        "status": "success",
+        "input_artifact_refs": [
+          "artifact:findings-normalizer:normalized"
+        ],
+        "produced_artifact_refs": [
+          "artifact:risk-scorer:scored"
+        ],
+        "meta": {}
+      },
+      {
+        "skill": "report-generator",
+        "status": "success",
+        "input_artifact_refs": [
+          "artifact:risk-scorer:scored"
+        ],
+        "produced_artifact_refs": [
+          "artifact:report-generator:findings-json"
+        ],
+        "meta": {}
+      }
+    ],
+    "evidence_coverage": {
+      "resolved_artifact_refs": [
+        "artifact:rule-engine:raw"
+      ],
+      "unresolved_artifact_refs": [],
+      "findings_with_unresolved_artifact_refs": []
+    }
+  }
+}

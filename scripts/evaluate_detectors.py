@@ -8,6 +8,8 @@ from typing import Any
 
 from maestroid.analysis import AnalysisBundle
 from maestroid.detectors import DetectorFamily, DetectorRuntime, build_registry_for_family, build_static_rule_family_index
+from maestroid.detectors.patterns.android_api import AndroidApiPatternDetector
+from maestroid.detectors.registry import DetectorRegistry
 from maestroid.models import RunContext
 
 
@@ -73,6 +75,37 @@ def _extract_expected_match_key(expected_match: dict[str, Any]) -> tuple[str, st
     line_start = int(expected_match["line_start"])
     normalized = _normalize_location(file_path, class_name, line_start)
     return (rule_id, normalized[0], normalized[1], normalized[2])
+
+
+def _serialize_match_key(key: tuple[str, str, str, int]) -> dict[str, Any]:
+    return {
+        "rule_id": key[0],
+        "file_path": key[1],
+        "class_name": key[2],
+        "line_start": key[3],
+    }
+
+
+def _detail_from_actual_match(key: tuple[str, str, str, int], match: dict[str, Any]) -> dict[str, Any]:
+    detail = _serialize_match_key(key)
+    detail["severity"] = match.get("severity")
+    detail["ownership"] = match.get("confidence_basis", {}).get("ownership")
+    detail["confidence"] = match.get("confidence")
+    detail["detector_id"] = match.get("detector_id")
+    detail["method_name"] = match.get("primary_location", {}).get("method_name")
+    detail["api_symbol"] = match.get("api_symbol")
+    detail["misuse_kind"] = match.get("misuse_kind")
+    return detail
+
+
+def _detail_from_expected_match(key: tuple[str, str, str, int], expected_match: dict[str, Any]) -> dict[str, Any]:
+    detail = _serialize_match_key(key)
+    detail["severity"] = expected_match.get("severity")
+    detail["ownership"] = expected_match.get("ownership")
+    detail["method_name"] = expected_match.get("method_name")
+    detail["api_symbol"] = expected_match.get("api_symbol")
+    detail["misuse_kind"] = expected_match.get("misuse_kind")
+    return detail
 
 
 def _rule_family_for_rule_id(rule_id: str, family_index: dict[str, Any]) -> str:
@@ -197,6 +230,38 @@ def _build_context(case: dict[str, Any], fixture_root: Path) -> RunContext:
     return context
 
 
+def _build_registry_for_benchmark_family(family: DetectorFamily) -> tuple[DetectorRegistry, dict[str, Any]]:
+    if family == DetectorFamily.API_MISUSE:
+        registry = DetectorRegistry()
+        registry.register(AndroidApiPatternDetector())
+        return registry, {"mode": "experimental-benchmark"}
+    return build_registry_for_family(family)
+
+
+def _validate_expected_string_field(
+    *,
+    case_id: str,
+    key: tuple[str, str, str, int],
+    warnings: list[str],
+    actual_match: dict[str, Any] | None,
+    expected_value: Any,
+    label: str,
+    actual_value: Any,
+) -> tuple[int, int]:
+    if not isinstance(expected_value, str):
+        return 0, 0
+    if not isinstance(actual_match, dict):
+        _warn(warnings, f"case[{case_id}]: expected {label} for key {key[0]}@{key[1]}:{key[3]} has no matching detector match")
+        return 1, 0
+    if actual_value == expected_value:
+        return 1, 1
+    _warn(
+        warnings,
+        f"case[{case_id}]: {label} mismatch for key {key[0]}@{key[1]}:{key[3]} expected={expected_value} actual={actual_value}",
+    )
+    return 1, 0
+
+
 def _score_case(case: dict[str, Any], root_dir: Path, warnings: list[str], family_index: dict[str, Any] | None = None) -> dict[str, Any]:
     case_id = str(case.get("id", "unknown-case"))
     family_name = str(case.get("family", ""))
@@ -216,7 +281,7 @@ def _score_case(case: dict[str, Any], root_dir: Path, warnings: list[str], famil
 
     context = _build_context(case, fixture_dir)
     bundle = AnalysisBundle.from_context(context)
-    registry, _metadata = build_registry_for_family(family)
+    registry, _metadata = _build_registry_for_benchmark_family(family)
     runtime = DetectorRuntime(registry)
     execution = runtime.run_family(bundle, family)
 
@@ -255,24 +320,70 @@ def _score_case(case: dict[str, Any], root_dir: Path, warnings: list[str], famil
 
     ownership_expected = 0
     ownership_matched = 0
+    severity_expected = 0
+    severity_matched = 0
+    method_expected = 0
+    method_matched = 0
+    metadata_expected = 0
+    metadata_matched = 0
     for expected_match in expected_matches:
         expected_ownership = expected_match.get("ownership")
-        if not isinstance(expected_ownership, str):
-            continue
+        expected_severity = expected_match.get("severity")
         key = _extract_expected_match_key(expected_match)
         actual_match = actual_key_to_match.get(key)
-        ownership_expected += 1
-        if not isinstance(actual_match, dict):
-            _warn(warnings, f"case[{case_id}]: expected ownership for key {key[0]}@{key[1]}:{key[3]} has no matching detector match")
-            continue
-        actual_ownership = actual_match.get("confidence_basis", {}).get("ownership")
-        if actual_ownership == expected_ownership:
-            ownership_matched += 1
-        else:
-            _warn(
-                warnings,
-                f"case[{case_id}]: ownership mismatch for key {key[0]}@{key[1]}:{key[3]} expected={expected_ownership} actual={actual_ownership}",
+
+        if isinstance(expected_ownership, str):
+            ownership_expected += 1
+            if not isinstance(actual_match, dict):
+                _warn(warnings, f"case[{case_id}]: expected ownership for key {key[0]}@{key[1]}:{key[3]} has no matching detector match")
+            else:
+                actual_ownership = actual_match.get("confidence_basis", {}).get("ownership")
+                if actual_ownership == expected_ownership:
+                    ownership_matched += 1
+                else:
+                    _warn(
+                        warnings,
+                        f"case[{case_id}]: ownership mismatch for key {key[0]}@{key[1]}:{key[3]} expected={expected_ownership} actual={actual_ownership}",
+                    )
+
+        if isinstance(expected_severity, str):
+            severity_expected += 1
+            if not isinstance(actual_match, dict):
+                _warn(warnings, f"case[{case_id}]: expected severity for key {key[0]}@{key[1]}:{key[3]} has no matching detector match")
+            else:
+                actual_severity = actual_match.get("severity")
+                if actual_severity == expected_severity:
+                    severity_matched += 1
+                else:
+                    _warn(
+                        warnings,
+                        f"case[{case_id}]: severity mismatch for key {key[0]}@{key[1]}:{key[3]} expected={expected_severity} actual={actual_severity}",
+                    )
+
+        field_expected, field_matched = _validate_expected_string_field(
+            case_id=case_id,
+            key=key,
+            warnings=warnings,
+            actual_match=actual_match,
+            expected_value=expected_match.get("method_name"),
+            label="method_name",
+            actual_value=(actual_match or {}).get("primary_location", {}).get("method_name") if isinstance(actual_match, dict) else None,
+        )
+        method_expected += field_expected
+        method_matched += field_matched
+
+        for field_name in ("api_symbol", "misuse_kind"):
+            field_expected, field_matched = _validate_expected_string_field(
+                case_id=case_id,
+                key=key,
+                warnings=warnings,
+                actual_match=actual_match,
+                expected_value=expected_match.get(field_name),
+                label=field_name,
+                actual_value=(actual_match or {}).get(field_name) if isinstance(actual_match, dict) else None,
             )
+            metadata_expected += field_expected
+            metadata_matched += field_matched
 
     tp = len(tp_keys)
     fp = len(fp_keys)
@@ -281,6 +392,23 @@ def _score_case(case: dict[str, Any], root_dir: Path, warnings: list[str], famil
     recall = _safe_div(tp, tp + fn)
     f1 = _compute_f1(precision, recall)
     ownership_accuracy = _safe_div(ownership_matched, ownership_expected)
+    severity_accuracy = _safe_div(severity_matched, severity_expected)
+    method_accuracy = _safe_div(method_matched, method_expected)
+    metadata_accuracy = _safe_div(metadata_matched, metadata_expected)
+
+    false_positive_matches = [_detail_from_actual_match(key, actual_key_to_match[key]) for key in fp_keys]
+    false_negative_matches = [
+        _detail_from_expected_match(key, next(match for match in expected_matches if _extract_expected_match_key(match) == key))
+        for key in fn_keys
+    ]
+    true_positive_matches = [
+        {
+            **_detail_from_actual_match(key, actual_key_to_match[key]),
+            "expected_severity": next(match.get("severity") for match in expected_matches if _extract_expected_match_key(match) == key),
+            "expected_ownership": next(match.get("ownership") for match in expected_matches if _extract_expected_match_key(match) == key),
+        }
+        for key in tp_keys
+    ]
 
     return {
         "case_id": case_id,
@@ -300,8 +428,20 @@ def _score_case(case: dict[str, Any], root_dir: Path, warnings: list[str], famil
         "ownership_expected": ownership_expected,
         "ownership_matched": ownership_matched,
         "ownership_accuracy": round(ownership_accuracy, 6),
+        "severity_expected": severity_expected,
+        "severity_matched": severity_matched,
+        "severity_accuracy": round(severity_accuracy, 6),
+        "method_expected": method_expected,
+        "method_matched": method_matched,
+        "method_accuracy": round(method_accuracy, 6),
+        "metadata_expected": metadata_expected,
+        "metadata_matched": metadata_matched,
+        "metadata_accuracy": round(metadata_accuracy, 6),
         "detector_count": execution.detector_count,
         "rule_families": _summarize_rule_families(tp_keys, fp_keys, fn_keys, rule_family_index),
+        "true_positive_matches": true_positive_matches,
+        "false_positive_matches": false_positive_matches,
+        "false_negative_matches": false_negative_matches,
     }
 
 
@@ -324,7 +464,19 @@ def _skipped_case_result(case_id: str, family_name: str, fixture_dir: Path, skip
         "ownership_expected": 0,
         "ownership_matched": 0,
         "ownership_accuracy": 0.0,
+        "severity_expected": 0,
+        "severity_matched": 0,
+        "severity_accuracy": 0.0,
+        "method_expected": 0,
+        "method_matched": 0,
+        "method_accuracy": 0.0,
+        "metadata_expected": 0,
+        "metadata_matched": 0,
+        "metadata_accuracy": 0.0,
         "detector_count": 0,
+        "true_positive_matches": [],
+        "false_positive_matches": [],
+        "false_negative_matches": [],
     }
 
 
@@ -335,10 +487,19 @@ def _aggregate(case_results: list[dict[str, Any]]) -> dict[str, Any]:
     total_fn = sum(int(item["fn"]) for item in scored_cases)
     total_ownership_expected = sum(int(item.get("ownership_expected", 0)) for item in scored_cases)
     total_ownership_matched = sum(int(item.get("ownership_matched", 0)) for item in scored_cases)
+    total_severity_expected = sum(int(item.get("severity_expected", 0)) for item in scored_cases)
+    total_severity_matched = sum(int(item.get("severity_matched", 0)) for item in scored_cases)
+    total_method_expected = sum(int(item.get("method_expected", 0)) for item in scored_cases)
+    total_method_matched = sum(int(item.get("method_matched", 0)) for item in scored_cases)
+    total_metadata_expected = sum(int(item.get("metadata_expected", 0)) for item in scored_cases)
+    total_metadata_matched = sum(int(item.get("metadata_matched", 0)) for item in scored_cases)
     precision = _safe_div(total_tp, total_tp + total_fp)
     recall = _safe_div(total_tp, total_tp + total_fn)
     f1 = _compute_f1(precision, recall)
     ownership_accuracy = _safe_div(total_ownership_matched, total_ownership_expected)
+    severity_accuracy = _safe_div(total_severity_matched, total_severity_expected)
+    method_accuracy = _safe_div(total_method_matched, total_method_expected)
+    metadata_accuracy = _safe_div(total_metadata_matched, total_metadata_expected)
 
     by_family: dict[str, dict[str, Any]] = {}
     by_rule_family: dict[str, dict[str, Any]] = {}
@@ -353,6 +514,12 @@ def _aggregate(case_results: list[dict[str, Any]]) -> dict[str, Any]:
                 "fn": 0,
                 "ownership_expected": 0,
                 "ownership_matched": 0,
+                "severity_expected": 0,
+                "severity_matched": 0,
+                "method_expected": 0,
+                "method_matched": 0,
+                "metadata_expected": 0,
+                "metadata_matched": 0,
             },
         )
         bucket["cases"] += 1
@@ -361,6 +528,12 @@ def _aggregate(case_results: list[dict[str, Any]]) -> dict[str, Any]:
         bucket["fn"] += int(case["fn"])
         bucket["ownership_expected"] += int(case.get("ownership_expected", 0))
         bucket["ownership_matched"] += int(case.get("ownership_matched", 0))
+        bucket["severity_expected"] += int(case.get("severity_expected", 0))
+        bucket["severity_matched"] += int(case.get("severity_matched", 0))
+        bucket["method_expected"] += int(case.get("method_expected", 0))
+        bucket["method_matched"] += int(case.get("method_matched", 0))
+        bucket["metadata_expected"] += int(case.get("metadata_expected", 0))
+        bucket["metadata_matched"] += int(case.get("metadata_matched", 0))
 
         for rule_family, counts in case.get("rule_families", {}).items():
             if not isinstance(counts, dict):
@@ -386,6 +559,9 @@ def _aggregate(case_results: list[dict[str, Any]]) -> dict[str, Any]:
         bucket["recall"] = round(bucket_recall, 6)
         bucket["f1"] = round(_compute_f1(bucket_precision, bucket_recall), 6)
         bucket["ownership_accuracy"] = round(_safe_div(bucket["ownership_matched"], bucket["ownership_expected"]), 6)
+        bucket["severity_accuracy"] = round(_safe_div(bucket["severity_matched"], bucket["severity_expected"]), 6)
+        bucket["method_accuracy"] = round(_safe_div(bucket["method_matched"], bucket["method_expected"]), 6)
+        bucket["metadata_accuracy"] = round(_safe_div(bucket["metadata_matched"], bucket["metadata_expected"]), 6)
 
     for bucket in by_rule_family.values():
         bucket_precision = _safe_div(bucket["tp"], bucket["tp"] + bucket["fp"])
@@ -407,6 +583,15 @@ def _aggregate(case_results: list[dict[str, Any]]) -> dict[str, Any]:
         "ownership_expected": total_ownership_expected,
         "ownership_matched": total_ownership_matched,
         "ownership_accuracy": round(ownership_accuracy, 6),
+        "severity_expected": total_severity_expected,
+        "severity_matched": total_severity_matched,
+        "severity_accuracy": round(severity_accuracy, 6),
+        "method_expected": total_method_expected,
+        "method_matched": total_method_matched,
+        "method_accuracy": round(method_accuracy, 6),
+        "metadata_expected": total_metadata_expected,
+        "metadata_matched": total_metadata_matched,
+        "metadata_accuracy": round(metadata_accuracy, 6),
         "by_family": by_family,
         "by_rule_family": by_rule_family,
     }
@@ -424,16 +609,19 @@ def _render_markdown(summary: dict[str, Any]) -> str:
         f"- Recall: {aggregate['recall']}",
         f"- F1: {aggregate['f1']}",
         f"- Ownership Accuracy: {aggregate['ownership_accuracy']} ({aggregate['ownership_matched']}/{aggregate['ownership_expected']})",
+        f"- Severity Accuracy: {aggregate['severity_accuracy']} ({aggregate['severity_matched']}/{aggregate['severity_expected']})",
+        f"- Method Accuracy: {aggregate['method_accuracy']} ({aggregate['method_matched']}/{aggregate['method_expected']})",
+        f"- Contract Metadata Accuracy: {aggregate['metadata_accuracy']} ({aggregate['metadata_matched']}/{aggregate['metadata_expected']})",
         "",
         "## By Detector Family",
         "",
-        "| Family | Cases | TP | FP | FN | Precision | Recall | F1 | Ownership Accuracy |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Family | Cases | TP | FP | FN | Precision | Recall | F1 | Ownership Accuracy | Severity Accuracy | Method Accuracy | Metadata Accuracy |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
 
     for family, bucket in sorted(aggregate.get("by_family", {}).items()):
         lines.append(
-            f"| {family} | {bucket['cases']} | {bucket['tp']} | {bucket['fp']} | {bucket['fn']} | {bucket['precision']} | {bucket['recall']} | {bucket['f1']} | {bucket['ownership_accuracy']} |"
+            f"| {family} | {bucket['cases']} | {bucket['tp']} | {bucket['fp']} | {bucket['fn']} | {bucket['precision']} | {bucket['recall']} | {bucket['f1']} | {bucket['ownership_accuracy']} | {bucket['severity_accuracy']} | {bucket['method_accuracy']} | {bucket['metadata_accuracy']} |"
         )
 
     lines.extend(
@@ -455,8 +643,8 @@ def _render_markdown(summary: dict[str, Any]) -> str:
             "",
             "## Case Results",
             "",
-            "| Case | Family | Skipped | Expected | Actual | TP | FP | FN | Precision | Recall | F1 | Ownership Accuracy | Warnings |",
-            "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+            "| Case | Family | Skipped | Expected | Actual | TP | FP | FN | Precision | Recall | F1 | Ownership Accuracy | Severity Accuracy | Method Accuracy | Metadata Accuracy | Warnings |",
+            "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
     )
     for case in summary["cases"]:
@@ -465,8 +653,23 @@ def _render_markdown(summary: dict[str, Any]) -> str:
         ownership_text = "n/a"
         if ownership_expected > 0:
             ownership_text = f"{case['ownership_accuracy']} ({ownership_matched}/{ownership_expected})"
+        severity_expected = int(case.get("severity_expected", 0))
+        severity_matched = int(case.get("severity_matched", 0))
+        severity_text = "n/a"
+        if severity_expected > 0:
+            severity_text = f"{case['severity_accuracy']} ({severity_matched}/{severity_expected})"
+        method_expected = int(case.get("method_expected", 0))
+        method_matched = int(case.get("method_matched", 0))
+        method_text = "n/a"
+        if method_expected > 0:
+            method_text = f"{case['method_accuracy']} ({method_matched}/{method_expected})"
+        metadata_expected = int(case.get("metadata_expected", 0))
+        metadata_matched = int(case.get("metadata_matched", 0))
+        metadata_text = "n/a"
+        if metadata_expected > 0:
+            metadata_text = f"{case['metadata_accuracy']} ({metadata_matched}/{metadata_expected})"
         lines.append(
-            f"| {case['case_id']} | {case['family']} | {str(bool(case.get('skipped', False))).lower()} | {case['expected_count']} | {case['actual_count']} | {case['tp']} | {case['fp']} | {case['fn']} | {case['precision']} | {case['recall']} | {case['f1']} | {ownership_text} | {len(case.get('warnings', []))} |"
+            f"| {case['case_id']} | {case['family']} | {str(bool(case.get('skipped', False))).lower()} | {case['expected_count']} | {case['actual_count']} | {case['tp']} | {case['fp']} | {case['fn']} | {case['precision']} | {case['recall']} | {case['f1']} | {ownership_text} | {severity_text} | {method_text} | {metadata_text} | {len(case.get('warnings', []))} |"
         )
 
     warnings = summary.get("warnings", [])

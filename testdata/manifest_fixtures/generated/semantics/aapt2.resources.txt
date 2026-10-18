@@ -1,0 +1,17 @@
+Binary APK
+Package name=com.example.fixture id=7f
+  type bool id=01 entryCount=2
+    resource 0x7f010000 bool/receiver_exported
+      () true
+      (v28) false
+      (v30) true
+    resource 0x7f010001 bool/work_enabled
+      () false
+  type string id=02 entryCount=2
+    resource 0x7f020000 string/cleartext_flag
+      () "false"
+    resource 0x7f020001 string/deeplink_host
+      () "links.example.com"
+  type xml id=03 entryCount=1
+    resource 0x7f030000 xml/network_security_config
+      () (file) res/xml/network_security_config.xml type=XML

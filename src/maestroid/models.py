@@ -29,6 +29,14 @@ class FindingLocation(TypedDict):
     line_end: int
 
 
+class DataflowLocation(TypedDict):
+    file_path: str
+    class_name: str
+    method_name: str
+    line_start: int
+    line_end: int
+
+
 class FindingEvidenceBase(TypedDict):
     summary: str
     artifact_refs: list[str]
@@ -147,6 +155,7 @@ class ManifestAnalysisPayload(TypedDict):
     queries_visibility: list[dict[str, Any]]
     cleartext_traffic_permitted: bool | None
     network_security_config: dict[str, Any] | None
+    application: NotRequired[dict[str, Any]]
     provenance: ManifestProvenance
     warnings: list[str]
     notes: str
@@ -168,21 +177,44 @@ class DecompileAnalysisPayload(TypedDict):
 
 
 class DataflowFlow(TypedDict, total=False):
+    flow_id: str
     source: str
     sink: str
     path_summary: str
     confidence: float
     taint_chain: list[str]
+    path_steps: list[str]
+    barriers: list[str]
+    source_location: DataflowLocation
+    sink_location: DataflowLocation
+    ownership: Literal["first_party", "third_party", "unknown"]
+    confidence_basis: dict[str, Any]
 
 
 class DataflowCoverage(TypedDict, total=False):
     scanned_files: int
+    scanned_methods: int
     scanned_lines: int
     methods_with_sources: int
     methods_with_sinks: int
     candidate_flows: int
+    retained_flows: int
     raw_candidate_flows: int
     first_party_candidate_flows: int
+    mixed_ownership_candidate_flows: int
+    ownership_excluded_flows: int
+    source_family_counts: dict[str, int]
+    sink_family_counts: dict[str, int]
+    unsupported_constructs: list[str]
+
+
+class DataflowProfileRef(TypedDict):
+    profile_id: str
+    profile_version: str
+    profile_hash: str
+    source_count: int
+    sink_count: int
+    profile_path: str
 
 
 class DataflowAnalysisPayload(TypedDict):
@@ -190,7 +222,10 @@ class DataflowAnalysisPayload(TypedDict):
     sources: list[str]
     sinks: list[str]
     coverage: DataflowCoverage
+    profile: DataflowProfileRef
+    limitations: list[str]
     notes: str
+    tooling: ToolingMap
 
 
 class RuleMatch(TypedDict):
@@ -202,6 +237,7 @@ class RuleMatch(TypedDict):
     engine_version: str
     file_path: str
     class_name: str
+    method_name: str
     line_number: int
     snippet: str
     component_name: str | None
@@ -255,6 +291,7 @@ class LLMTriagePayload(TypedDict):
 class ReportGeneratorPayload(TypedDict):
     findings_json: dict[str, Any]
     report_md: str
+    overview_md: NotRequired[str]
 
 
 @dataclass
@@ -283,7 +320,10 @@ class RunContext:
     enable_dataflow: bool
     strict_tools: bool
     exploitability_profile: str = "default"
+    dataflow_source_sink_profile: str = "android-default"
     exploitability_policy_path: str = "rules/exploitability-policy-v1.json"
     artifacts: dict[str, Artifact] = field(default_factory=dict)
+    artifact_registry: dict[str, dict[str, Any]] = field(default_factory=dict)
+    skill_runs: list[dict[str, Any]] = field(default_factory=list)
     payloads: dict[str, dict[str, Any]] = field(default_factory=dict)
 

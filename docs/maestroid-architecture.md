@@ -1,4 +1,18 @@
-# Maestroid: Research-Grade Autonomous Static Security Analysis for Android APKs
+# Maestroid: Deterministic Static Security Analysis For Android APKs
+
+## Current Positioning
+
+Maestroid should be understood as a deterministic, evidence-first APK analysis pipeline first, and a future OpenClaw-governed platform second.
+
+Near-term priorities are:
+- improve precision, prioritization, and artifact quality on real APKs
+- preserve reproducibility and explicit contracts across the runtime path
+- add orchestration and agentic assistance only where they improve analyst throughput without weakening evidence quality
+
+The current runtime path is the internal Python implementation:
+- CLI -> workflow engine -> registered skills -> findings/report artifacts
+
+OpenClaw material in this repository is best treated as target-state orchestration design and contract packaging, not the current runtime executor.
 
 ## 1) System Intent and Design Principles
 
@@ -8,7 +22,7 @@ Maestroid is a defensive, deterministic, evidence-first static analysis platform
 - Accept an APK and treat it as hostile input.
 - Execute reproducible static analysis using multiple open-source tools.
 - Detect and normalize security findings aligned with OWASP MASVS, MASWE, and Mobile Top 10.
-- Use LLM reasoning only for deduplication, triage, confidence refinement, risk contextualization, and remediation quality.
+- Use LLM or agentic reasoning only for bounded post-analysis tasks such as deduplication, triage, confidence refinement, risk contextualization, remediation quality, and analyst-facing prioritization.
 - Produce disclosure-safe artifacts for human review, CI/CD, and responsible disclosure workflows.
 
 ### Non-Goals
@@ -16,6 +30,7 @@ Maestroid is a defensive, deterministic, evidence-first static analysis platform
 - No exploit proof-of-concept output.
 - No runtime hooking/dynamic instrumentation in MVP.
 - No autonomous disclosure; all disclosure transitions require human approval.
+- No free-form multi-agent APK analysis runtime over raw decompiled content.
 
 ### Core Design Constraints
 - Reproducibility is mandatory.
@@ -44,9 +59,10 @@ Maestroid is a defensive, deterministic, evidence-first static analysis platform
    - Normalized intermediate entities (components, endpoints, findings).
    - Provenance graph linking finding -> evidence -> tool run -> input hash.
 
-4. **Reasoning Plane (Constrained LLM Stage)**
+4. **Reasoning Plane (Bounded Advisory Stage)**
    - Deduplication and clustering.
    - Triage and confidence calibration (bounded by evidence).
+   - Reverse-engineer-facing prioritization and evidence correlation.
    - Remediation guidance generation.
 
 5. **Reporting Plane**
@@ -103,9 +119,9 @@ Each skill returns:
 - Output: decompiled index and source references.
 
 ### 4. dataflow-analysis (optional)
-- Execute FlowDroid adapter with fixed source/sink definitions.
-- Identify flows from user input, intents, external storage, IPC, network responses to sinks (network/logs/files/third-party SDK calls).
-- Output: dataflow_findings.json with path summary and confidence.
+- Execute deterministic profile-backed source/sink correlation over decompiled source.
+- Identify flows from user input, intents, external storage, IPC, and network responses to sinks such as network, logs, files, and third-party SDK calls.
+- Emit structured flow evidence with source/sink locations, taint chain, ownership, confidence basis, profile metadata, coverage, and limitations.
 
 ### 5. secrets-scan
 - Extract strings from resources and decompiled code.
@@ -114,6 +130,7 @@ Each skill returns:
 
 ### 6. rule-engine
 - AST/pattern matching for insecure WebView usage, addJavascriptInterface misuse, crypto misuse, weak random, plaintext storage indicators, insecure file permissions, improper exports, insecure intent handling, pinning absence/presence markers, provider misconfigurations.
+- Shipped Android WebView/API misuse coverage is owned by the canonical rule-pack path and executed through an Android-aware detector built from rule-pack metadata; the separate API misuse detector family remains experimental until promoted through contracts and benchmarks.
 - Output: rule_findings.json.
 
 ### 7. findings-normalizer
@@ -131,6 +148,10 @@ Each skill returns:
 - Build report.md, findings.json, optional SARIF, disclosure template.
 - Include confidence, impact context, and remediation guidance.
 - Output: final artifacts.
+
+### Optional future control plane
+- OpenClaw can wrap the above skills for isolation, retry/checkpoint semantics, policy enforcement, approval gates, and audit logs.
+- That control-plane migration should preserve the current skill contracts and artifact shapes.
 
 ---
 
@@ -166,6 +187,8 @@ Each skill returns:
 - **Reporter Agent:** formatting and artifact rendering only.
 
 Role isolation is enforced with separate credentials, scoped capabilities, and artifact-only communication.
+
+This remains a later-stage option. The preferred near-term shape is a single bounded analyzer/reporter assist over normalized findings rather than a runtime swarm over raw APK artifacts.
 
 ---
 
@@ -239,31 +262,17 @@ Core fields per finding include:
 
 ---
 
-## 8) MVP Roadmap (Phased)
+## 8) Roadmap
 
-## Phase 0: Foundations
-- Workspace isolation runtime.
-- Toolchain pinning and reproducibility harness.
-- Canonical schema and artifact store.
+The maintained project roadmap now lives in [docs/roadmap.md](roadmap.md).
 
-## Phase 1: Deterministic Core
-- apk-unpack, manifest-analysis, decompile-analysis.
-- rule-engine + secrets-scan baseline rules.
-- findings normalization and report generation.
+At a high level, the roadmap order is:
 
-## Phase 2: OWASP + Confidence
-- Complete MASVS/MASWE/Top10 mapping tables.
-- Deterministic risk scoring model.
-- Constrained LLM triage for dedup and remediation quality.
-
-## Phase 3: Optional Dataflow
-- FlowDroid integration with fixed source/sink sets.
-- Dataflow evidence path summaries.
-
-## Phase 4: Disclosure & CI/CD
-- SARIF and CI integrations.
-- Human approval gate workflows.
-- Differential scan support.
+- harden deterministic runtime and extraction fidelity first
+- improve real-world precision before expanding detector breadth
+- deepen ownership and structural interaction modeling so reports explain how APKs actually fit together
+- mature reporting and publication semantics for analyst use
+- adopt OpenClaw as a narrow control-plane layer only after deterministic behavior is sufficiently strong
 
 ---
 

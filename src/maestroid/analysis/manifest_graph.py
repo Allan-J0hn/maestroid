@@ -6,11 +6,24 @@ from maestroid.models import ManifestAnalysisPayload
 
 
 @dataclass(frozen=True)
+class IntentFilterSummary:
+    actions: tuple[str, ...]
+    categories: tuple[str, ...]
+    data_schemes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class ManifestComponent:
     component_type: str
     name: str
     exported: bool
     permission: str | None
+    # False when the payload carries no component_details entry (e.g. synthetic payloads);
+    # the fields below are then defaults rather than facts.
+    details_available: bool = False
+    enabled: bool = True
+    exported_reason: str | None = None
+    intent_filters: tuple[IntentFilterSummary, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -33,19 +46,44 @@ class ManifestGraph:
 
 
 def build_manifest_graph(payload: ManifestAnalysisPayload) -> ManifestGraph:
-    exported_components = payload.get("exported_components", [])
-    components = tuple(
-        ManifestComponent(
-            component_type=component["component_type"],
-            name=component["name"],
-            exported=component["exported"],
-            permission=component["permission"],
+    details = {
+        str(item["class_name"]): item
+        for item in payload.get("component_details", [])
+        if isinstance(item, dict) and item.get("class_name")
+    }
+    filters: dict[str, list[IntentFilterSummary]] = {}
+    for item in payload.get("intent_filters", []):
+        if not isinstance(item, dict):
+            continue
+        filters.setdefault(str(item.get("component", "")), []).append(
+            IntentFilterSummary(
+                actions=tuple(item.get("actions", [])),
+                categories=tuple(item.get("categories", [])),
+                data_schemes=tuple(
+                    str(data["scheme"]) for data in item.get("data", []) if isinstance(data, dict) and data.get("scheme")
+                ),
+            )
         )
-        for component in exported_components
-        if isinstance(component, dict)
-    )
+
+    components = []
+    for component in payload.get("exported_components", []):
+        if not isinstance(component, dict):
+            continue
+        detail = details.get(component["name"])
+        components.append(
+            ManifestComponent(
+                component_type=component["component_type"],
+                name=component["name"],
+                exported=component["exported"],
+                permission=component["permission"],
+                details_available=detail is not None,
+                enabled=bool(detail.get("enabled", True)) if detail else True,
+                exported_reason=detail.get("exported_reason") if detail else None,
+                intent_filters=tuple(filters.get(component["name"], ())),
+            )
+        )
     return ManifestGraph(
-        exported_components=components,
+        exported_components=tuple(components),
         provider_authorities=tuple(payload.get("provider_authorities", [])),
         deep_links=tuple(payload.get("deep_links", [])),
         custom_permissions=tuple(payload.get("custom_permissions", [])),

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A string coerced to a boolean, as some production apps do (only "true", "TRUE" and "1" read as true). -->
+    <string name="cleartext_flag">false</string>
+    <string name="deeplink_host">links.example.com</string>
+    <!-- Exported on API 24-27 and 30+, not exported on API 28-29: config-dependent for minSdk 24. -->
+    <bool name="receiver_exported">true</bool>
+    <!-- values-v23 shadows this on every device at or above minSdk 24; aapt2 link already
+         collapses the unreachable default, so the APK holds a single "false" value. -->
+    <bool name="work_enabled">true</bool>
+</resources>

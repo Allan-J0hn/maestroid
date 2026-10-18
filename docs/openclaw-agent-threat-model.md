@@ -1,5 +1,9 @@
 # Threat Model: OpenClaw Agentic Execution
 
+This threat model applies to a future OpenClaw-governed execution mode for maestroid.
+
+It should be read as a control target for staged adoption, not as evidence that the current repository already executes APK analysis through OpenClaw agents.
+
 ## Assets
 - Workflow integrity
 - Skill registry integrity
@@ -44,6 +48,7 @@
 - Undetected tool logic bugs can produce false negatives.
 - LLM remediation text may be low quality though bounded by evidence.
 - Obfuscation/native code can reduce static coverage.
+- Overly broad agent access to raw decompiled content would increase prompt-injection and provenance risks; future adoption should keep agent roles bounded to normalized evidence wherever possible.
 
 ## Security Update Policy
 - Skill updates follow signed release process with staged promotion:

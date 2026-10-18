@@ -1,0 +1,30 @@
+Package Groups (1)
+Package Group 0 id=0x7f packageCount=1 name=com.example.fixture
+  Package 0 id=0x7f name=com.example.fixture
+    type 0 configCount=3 entryCount=2
+      spec resource 0x7f010000 com.example.fixture:bool/receiver_exported: flags=0x00000400
+      spec resource 0x7f010001 com.example.fixture:bool/work_enabled: flags=0x00000000
+      config (default):
+        resource 0x7f010000 com.example.fixture:bool/receiver_exported: t=0x12 d=0xffffffff (s=0x0008 r=0x00)
+          (boolean) true
+        resource 0x7f010001 com.example.fixture:bool/work_enabled: t=0x12 d=0x00000000 (s=0x0008 r=0x00)
+          (boolean) false
+      config v28:
+        resource 0x7f010000 com.example.fixture:bool/receiver_exported: t=0x12 d=0x00000000 (s=0x0008 r=0x00)
+          (boolean) false
+      config v30:
+        resource 0x7f010000 com.example.fixture:bool/receiver_exported: t=0x12 d=0xffffffff (s=0x0008 r=0x00)
+          (boolean) true
+    type 1 configCount=1 entryCount=2
+      spec resource 0x7f020000 com.example.fixture:string/cleartext_flag: flags=0x00000000
+      spec resource 0x7f020001 com.example.fixture:string/deeplink_host: flags=0x00000000
+      config (default):
+        resource 0x7f020000 com.example.fixture:string/cleartext_flag: t=0x03 d=0x00000000 (s=0x0008 r=0x00)
+          (string8) "false"
+        resource 0x7f020001 com.example.fixture:string/deeplink_host: t=0x03 d=0x00000001 (s=0x0008 r=0x00)
+          (string8) "links.example.com"
+    type 2 configCount=1 entryCount=1
+      spec resource 0x7f030000 com.example.fixture:xml/network_security_config: flags=0x00000000
+      config (default):
+        resource 0x7f030000 com.example.fixture:xml/network_security_config: t=0x03 d=0x00000002 (s=0x0008 r=0x00)
+          (string8) "res/xml/network_security_config.xml"

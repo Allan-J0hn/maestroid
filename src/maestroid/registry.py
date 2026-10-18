@@ -27,7 +27,7 @@ def build_skill_registry(config: RunConfig) -> dict[str, RunnableSkill]:
             rule_pack_path=config.rule_pack_path,
             static_rule_families=config.static_rule_families,
         ),
-        "dataflow-analysis": DataflowAnalysisSkill(),
+        "dataflow-analysis": DataflowAnalysisSkill(profile_id=config.dataflow_source_sink_profile),
         "findings-normalizer": FindingsNormalizerSkill(),
         "risk-scorer": RiskScorerSkill(policy_path=config.exploitability_policy_path),
         "llm-triage": LLMTriageSkill(),

@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_APK = REPO_ROOT / "sample.apk"
 
 
-def _run_scan(output_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+def _run_scan(output_dir: Path, *, enable_dataflow: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     env = os.environ.copy()
     env["PYTHONPATH"] = str(REPO_ROOT / "src")
     env["MAESTROID_STRICT_TOOLS"] = "0"
@@ -26,6 +26,8 @@ def _run_scan(output_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
         "--output-dir",
         str(output_dir),
     ]
+    if enable_dataflow:
+        command.append("--enable-dataflow")
     completed = subprocess.run(
         command,
         cwd=REPO_ROOT,
@@ -125,6 +127,14 @@ def _run_strict_scan_expect_fail(output_dir: Path, fake_jadx_path: Path) -> dict
 def test_deterministic_replay_sample_apk(tmp_path: Path) -> None:
     findings_one, manifest_one = _run_scan(tmp_path / "run1")
     findings_two, manifest_two = _run_scan(tmp_path / "run2")
+
+    assert _canonicalize_payload(findings_one) == _canonicalize_payload(findings_two)
+    assert _canonicalize_payload(manifest_one) == _canonicalize_payload(manifest_two)
+
+
+def test_deterministic_replay_sample_apk_with_dataflow(tmp_path: Path) -> None:
+    findings_one, manifest_one = _run_scan(tmp_path / "run1-dataflow", enable_dataflow=True)
+    findings_two, manifest_two = _run_scan(tmp_path / "run2-dataflow", enable_dataflow=True)
 
     assert _canonicalize_payload(findings_one) == _canonicalize_payload(findings_two)
     assert _canonicalize_payload(manifest_one) == _canonicalize_payload(manifest_two)

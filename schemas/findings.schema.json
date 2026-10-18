@@ -110,7 +110,7 @@
             "properties": {
               "component_type": {
                 "type": "string",
-                "enum": ["activity", "service", "receiver", "provider"]
+                "enum": ["activity", "activity-alias", "service", "receiver", "provider"]
               },
               "name": { "type": "string" },
               "exported": { "type": "boolean" },

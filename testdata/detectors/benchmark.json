@@ -28,14 +28,16 @@
             "file_path": "com/example/app/WebActivity.java",
             "class_name": "com.example.app.WebActivity",
             "line_start": 3,
-            "ownership": "first_party"
+            "ownership": "first_party",
+            "severity": "medium"
           },
           {
             "rule_id": "MST-WEBVIEW-002",
             "file_path": "com/example/app/WebActivity.java",
             "class_name": "com.example.app.WebActivity",
             "line_start": 4,
-            "ownership": "first_party"
+            "ownership": "first_party",
+            "severity": "high"
           }
         ]
       }
@@ -44,6 +46,86 @@
       "id": "patterns-clean-negative",
       "family": "patterns",
       "fixture_dir": "testdata/detectors/patterns/clean-negative",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": false,
+        "exported_components": []
+      },
+      "expected": {
+        "matches": []
+      }
+    },
+    {
+      "id": "api-misuse-webview-positive",
+      "family": "api_misuse",
+      "fixture_dir": "testdata/detectors/api-misuse/webview-positive",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": false,
+        "exported_components": []
+      },
+      "expected": {
+        "matches": [
+          {
+            "rule_id": "MST-WEBVIEW-001",
+            "file_path": "com/example/app/WebActivity.java",
+            "class_name": "com.example.app.WebActivity",
+            "line_start": 3,
+            "ownership": "first_party",
+            "severity": "medium",
+            "method_name": "configure",
+            "api_symbol": "WebSettings.setJavaScriptEnabled",
+            "misuse_kind": "webview_javascript_enabled"
+          },
+          {
+            "rule_id": "MST-WEBVIEW-002",
+            "file_path": "com/example/app/WebActivity.java",
+            "class_name": "com.example.app.WebActivity",
+            "line_start": 4,
+            "ownership": "first_party",
+            "severity": "high",
+            "method_name": "configure",
+            "api_symbol": "WebView.addJavascriptInterface",
+            "misuse_kind": "javascript_bridge_exposed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "api-misuse-third-party-bridge-positive",
+      "family": "api_misuse",
+      "fixture_dir": "testdata/detectors/api-misuse/third-party-bridge-positive",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": false,
+        "exported_components": []
+      },
+      "expected": {
+        "matches": [
+          {
+            "rule_id": "MST-WEBVIEW-002",
+            "file_path": "com/google/analytics/AnalyticsSdk.java",
+            "class_name": "com.google.analytics.AnalyticsSdk",
+            "line_start": 3,
+            "ownership": "third_party",
+            "severity": "high",
+            "method_name": "hook",
+            "api_symbol": "WebView.addJavascriptInterface",
+            "misuse_kind": "javascript_bridge_exposed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "api-misuse-clean-negative",
+      "family": "api_misuse",
+      "fixture_dir": "testdata/detectors/api-misuse/clean-negative",
       "apk": {
         "package_name": "com.example.app"
       },
@@ -73,7 +155,8 @@
             "file_path": "com/example/app/Config.java",
             "class_name": "com.example.app.Config",
             "line_start": 2,
-            "ownership": "first_party"
+            "ownership": "first_party",
+            "severity": "high"
           }
         ]
       }
@@ -111,7 +194,8 @@
             "file_path": "AndroidManifest.xml",
             "class_name": "Application",
             "line_start": 1,
-            "ownership": "first_party"
+            "ownership": "first_party",
+            "severity": "medium"
           }
         ]
       }
@@ -141,7 +225,8 @@
             "file_path": "AndroidManifest.xml",
             "class_name": "com.example.app.ExportedActivity",
             "line_start": 1,
-            "ownership": "first_party"
+            "ownership": "first_party",
+            "severity": "high"
           }
         ]
       }

@@ -177,15 +177,73 @@
       "status": "success",
       "output_artifact_refs": ["artifact:dataflow_findings"],
       "payload": {
+        "sources": ["intent_extra"],
+        "sinks": ["network_post"],
         "flows": [
           {
+            "flow_id": "df-123456789abc",
             "source": "intent_extra",
             "sink": "network_post",
             "path_summary": "Activity.onCreate -> ApiClient.send",
-            "confidence": 0.8
+            "confidence": 0.8,
+            "taint_chain": ["source:intent_extra@10", "sink:network_post@18"],
+            "source_location": {
+              "file_path": "Activity.java",
+              "class_name": "Activity",
+              "method_name": "onCreate",
+              "line_start": 10,
+              "line_end": 10
+            },
+            "sink_location": {
+              "file_path": "ApiClient.java",
+              "class_name": "ApiClient",
+              "method_name": "send",
+              "line_start": 18,
+              "line_end": 18
+            },
+            "ownership": "first_party",
+            "confidence_basis": {
+              "profile_id": "android-default",
+              "line_distance": 8,
+              "reasons": ["source:intent_extra", "sink:network_post"]
+            }
           }
         ],
-        "coverage": {}
+        "coverage": {
+          "scanned_files": 1,
+          "scanned_methods": 1,
+          "scanned_lines": 20,
+          "methods_with_sources": 1,
+          "methods_with_sinks": 1,
+          "candidate_flows": 1,
+          "retained_flows": 1,
+          "raw_candidate_flows": 1,
+          "first_party_candidate_flows": 1,
+          "mixed_ownership_candidate_flows": 0,
+          "ownership_excluded_flows": 0,
+          "source_family_counts": {"intent_extra": 1},
+          "sink_family_counts": {"network_post": 1},
+          "unsupported_constructs": []
+        },
+        "profile": {
+          "profile_id": "android-default",
+          "profile_version": "1.0.0",
+          "profile_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "source_count": 1,
+          "sink_count": 1,
+          "profile_path": "rules/dataflow-profiles/android-default-v1.json"
+        },
+        "limitations": ["method-local only"],
+        "notes": "Deterministic profile-backed dataflow analysis.",
+        "tooling": {
+          "dataflow_profile": {
+            "profile_id": "android-default",
+            "version": "1.0.0",
+            "profile_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "profile_path": "rules/dataflow-profiles/android-default-v1.json",
+            "loaded": true
+          }
+        }
       },
       "tool_invocations": [
         {

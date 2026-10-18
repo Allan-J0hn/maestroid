@@ -64,10 +64,28 @@ class WorkflowEngine:
         skill = self.skill_registry.get(skill_name)
         if skill is None:
             raise WorkflowError(f"Skill not registered: {skill_name}")
+        input_artifact_refs = sorted(context.artifact_registry.keys())
         result = skill.run(context)
         try:
             validate_skill_output(skill_name, result.structured_payload)
         except ContractValidationError as exc:
             raise WorkflowError(str(exc)) from exc
+        produced_artifact_refs = sorted({str(item) for item in result.produced_artifact_refs if str(item)})
+        for artifact_ref in produced_artifact_refs:
+            context.artifact_registry[artifact_ref] = {
+                "artifact_id": artifact_ref,
+                "producer_skill": skill_name,
+                "persisted": False,
+                "kind": "skill-output",
+            }
+        context.skill_runs.append(
+            {
+                "skill": skill_name,
+                "status": result.status,
+                "input_artifact_refs": input_artifact_refs,
+                "produced_artifact_refs": produced_artifact_refs,
+                "meta": dict(result.meta),
+            }
+        )
         context.payloads[skill_name] = result.structured_payload
         return result

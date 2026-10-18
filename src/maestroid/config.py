@@ -13,6 +13,7 @@ class RunConfig:
     rule_pack_path: Path | None = None
     static_rule_families: tuple[str, ...] | None = None
     exploitability_profile: str = "default"
+    dataflow_source_sink_profile: str = "android-default"
     enable_dataflow: bool = False
     exploitability_policy_path: Path = Path("rules/exploitability-policy-v1.json")
     enable_obfuscan_secrets: bool = False

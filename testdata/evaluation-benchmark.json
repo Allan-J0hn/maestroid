@@ -10,7 +10,7 @@
     ]
   },
   "policy": {
-    "exploitability_tier": "optional-warning",
+    "exploitability_tier": "required",
     "strictness": "warn-continue"
   },
   "cases": [
@@ -20,6 +20,31 @@
       "findings_path": "out-det1/findings.json",
       "expected": {
         "findings": []
+      }
+    },
+    {
+      "id": "synthetic-webview-end-to-end",
+      "description": "Synthetic final findings artifact for shipped Android-aware WebView coverage",
+      "findings_path": "testdata/evaluation/api-misuse-webview/findings.json",
+      "expected": {
+        "findings": [
+          {
+            "rule_id": "MST-WEBVIEW-001",
+            "file_path": "com/example/app/WebActivity.java",
+            "class_name": "com.example.app.WebActivity",
+            "line_start": 3,
+            "method_name": "configure",
+            "exploitability_tier": "P2"
+          },
+          {
+            "rule_id": "MST-WEBVIEW-002",
+            "file_path": "com/example/app/WebActivity.java",
+            "class_name": "com.example.app.WebActivity",
+            "line_start": 4,
+            "method_name": "configure",
+            "exploitability_tier": "P2"
+          }
+        ]
       }
     },
     {
@@ -51,7 +76,7 @@
             "file_path": "sources/com/abdula/pranabreath/p037a/p039b/C0552j.java",
             "class_name": "sources.com.abdula.pranabreath.p037a.p039b.C0552j",
             "line_start": 182,
-            "exploitability_tier": "P1"
+            "exploitability_tier": "P2"
           }
         ]
       }
@@ -97,7 +122,7 @@
             "file_path": "sources/com/reddit/frontpage/http/OkHttpDataSource.java",
             "class_name": "sources.com.reddit.frontpage.http.OkHttpDataSource",
             "line_start": 10,
-            "exploitability_tier": "P1"
+            "exploitability_tier": "P2"
           }
         ]
       }

@@ -70,6 +70,7 @@ class RiskScorerSkill(Skill):
         payload: RiskScorerPayload = {"findings": scored_findings}
         return SkillResult(
             status="success",
+            produced_artifact_refs=["artifact:risk-scorer:scored"],
             structured_payload=payload,
             meta=self._meta("risk-score-v2"),
         )

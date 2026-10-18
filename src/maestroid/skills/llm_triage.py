@@ -16,7 +16,9 @@ class LLMTriageSkill(Skill):
         deduped: list[TriagedFinding] = []
         seen = set()
         for finding in findings:
-            key = (finding.get("title"), finding.get("location", {}).get("file_path"), finding.get("detector", {}).get("rule_id"))
+            # finding_id hashes rule, file, line and evidence. A coarser key merges distinct
+            # findings, e.g. every manifest finding shares file_path "AndroidManifest.xml".
+            key = finding.get("finding_id")
             if key in seen:
                 continue
             seen.add(key)
@@ -37,6 +39,7 @@ class LLMTriageSkill(Skill):
         payload: LLMTriagePayload = {"findings": deduped}
         return SkillResult(
             status="success",
+            produced_artifact_refs=["artifact:llm-triage:triaged"],
             structured_payload=payload,
             meta=self._meta("llm-constrained-v1"),
         )

@@ -1,0 +1,598 @@
+"""AndroidManifest semantics computed the way PackageManager computes them.
+
+Input is a parsed xmltree document plus an optional resource resolver. Rules
+mirrored from the framework parser (PackageParser / ParsingPackageUtils):
+
+- Component class names starting with "." or without any "." are relative to
+  the manifest package.
+- Activities, receivers and services without android:permission inherit the
+  application's android:permission. Providers resolve read and write access
+  separately: readPermission/writePermission, then android:permission, then the
+  application's android:permission. Activity aliases inherit the target
+  activity's permission.
+- android:exported defaults to true when an intent-filter is present, except
+  that apps targeting API 31+ must declare it explicitly (devices below API 31
+  still apply the old default). Providers default to exported only when
+  targetSdkVersion <= 16.
+- Missing uses-sdk means minSdkVersion 1 and targetSdkVersion = minSdkVersion.
+
+Values that depend on resource references are resolved statically. When a
+boolean can differ across device configurations, or cannot be resolved at all,
+exposure-related attributes are reported conservatively (as exposed) and the
+reason says why.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+from maestroid.android.framework_attrs import PROTECTION_LEVEL_VALUES
+from maestroid.android.res_value import (
+    TYPE_STRING,
+    ResValue,
+    coerce_bool,
+    coerce_int,
+    coerce_sdk_version,
+    coerce_str,
+)
+from maestroid.android.resources import UNRESOLVED_NO_TABLE, Resolution, ResourceTable
+from maestroid.android.xmltree import XmlElement, XmlTreeDocument
+
+COMPONENT_TAGS = ("activity", "activity-alias", "service", "receiver", "provider")
+API_31_EXPORTED_REQUIRED = 31
+LEGACY_PROVIDER_EXPORTED_MAX_SDK = 16
+
+_PROTECTION_BASE_NAMES = {
+    value: name
+    for name, value in PROTECTION_LEVEL_VALUES.items()
+    if value <= 0xF
+}
+# "system" is a deprecated alias of "privileged"; keep the current name.
+_PROTECTION_FLAG_NAMES = sorted(
+    (
+        (value, name)
+        for name, value in PROTECTION_LEVEL_VALUES.items()
+        if value > 0xF and name != "system"
+    ),
+)
+
+
+@dataclass(frozen=True)
+class BoolFact:
+    """A boolean attribute after reference resolution.
+
+    ``possible`` holds every value the framework could read on some supported
+    device; it is empty when the attribute is absent or cannot be resolved.
+    """
+
+    present: bool
+    possible: frozenset[bool] = frozenset()
+    via_reference: str | None = None
+    unresolved_reason: str | None = None
+
+    @property
+    def single(self) -> bool | None:
+        return next(iter(self.possible)) if len(self.possible) == 1 else None
+
+    @property
+    def config_dependent(self) -> bool:
+        return len(self.possible) > 1
+
+
+@dataclass
+class ManifestReader:
+    """Reads attributes of one manifest, resolving references on demand."""
+
+    table_loader: Callable[[], ResourceTable | None] | None = None
+    min_sdk: int = 0
+    warnings: list[str] = field(default_factory=list)
+    _table: ResourceTable | None = None
+    _table_loaded: bool = False
+    _resolutions: dict[tuple[int, int | None, str | None], Resolution] = field(default_factory=dict)
+
+    def table(self) -> ResourceTable | None:
+        if not self._table_loaded:
+            self._table_loaded = True
+            self._table = self.table_loader() if self.table_loader else None
+        return self._table
+
+    def set_min_sdk(self, min_sdk: int) -> None:
+        # Reachable configurations depend on minSdk, so earlier resolutions are stale.
+        self.min_sdk = min_sdk
+        self._resolutions.clear()
+
+    @property
+    def references_seen(self) -> int:
+        return len(self._resolutions)
+
+    @property
+    def references_unresolved(self) -> int:
+        return sum(1 for resolution in self._resolutions.values() if not resolution.resolved)
+
+    def resolve(self, value: ResValue) -> Resolution:
+        key = (value.type, value.data, value.text)
+        cached = self._resolutions.get(key)
+        if cached is not None:
+            return cached
+        table = self.table()
+        if table is None:
+            resolution = Resolution(reference=value.display(), resource_id=value.data, unresolved_reason=UNRESOLVED_NO_TABLE)
+        else:
+            resolution = table.resolve(value, self.min_sdk)
+        self._resolutions[key] = resolution
+        return resolution
+
+    def string(self, element: XmlElement | None, local_name: str, context: str) -> str | None:
+        value = element.attr(local_name) if element is not None else None
+        if value is None:
+            return None
+        if not value.is_reference:
+            return coerce_str(value)
+        resolution = self.resolve(value)
+        if not resolution.resolved:
+            self.warnings.append(
+                f"{context}: android:{local_name}={resolution.reference} could not be resolved ({resolution.unresolved_reason})"
+            )
+            # A placeholder is more truthful than None: the attribute is set, only its value is unknown.
+            return resolution.reference
+        chosen = resolution.baseline if resolution.baseline is not None else resolution.values[0]
+        if resolution.config_dependent:
+            self.warnings.append(
+                f"{context}: android:{local_name}={resolution.reference} differs across device configurations; "
+                f"reporting the minSdk default-configuration value"
+            )
+        return coerce_str(chosen)
+
+    def boolean(self, element: XmlElement | None, local_name: str, context: str) -> BoolFact:
+        value = element.attr(local_name) if element is not None else None
+        if value is None or value.is_null:
+            return BoolFact(present=False)
+        if not value.is_reference:
+            literal = coerce_bool(value)
+            return BoolFact(present=literal is not None, possible=frozenset() if literal is None else frozenset({literal}))
+        resolution = self.resolve(value)
+        if not resolution.resolved:
+            self.warnings.append(
+                f"{context}: android:{local_name}={resolution.reference} could not be resolved ({resolution.unresolved_reason})"
+            )
+            return BoolFact(present=True, via_reference=resolution.reference, unresolved_reason=resolution.unresolved_reason)
+        possible = frozenset(item for item in (coerce_bool(candidate) for candidate in resolution.values) if item is not None)
+        if not possible:
+            # Every reachable value is null/empty: the framework falls back to the default.
+            return BoolFact(present=False, via_reference=resolution.reference)
+        return BoolFact(present=True, possible=possible, via_reference=resolution.reference)
+
+    def sdk(self, element: XmlElement | None, local_name: str, context: str) -> int | None:
+        value = element.attr(local_name) if element is not None else None
+        if value is None:
+            return None
+        if value.is_reference:
+            resolution = self.resolve(value)
+            chosen = resolution.baseline if resolution.resolved else None
+            if chosen is None:
+                self.warnings.append(f"{context}: android:{local_name}={resolution.reference} could not be resolved")
+                return None
+            value = chosen
+        return coerce_sdk_version(value)
+
+
+def build_class_name(package: str, name: str | None) -> str | None:
+    if not name:
+        return None
+    if name.startswith(("@", "?")):
+        # Unresolved reference placeholder, not a class name.
+        return name
+    if name.startswith("."):
+        return f"{package}{name}" if package else name
+    if "." not in name and package:
+        return f"{package}.{name}"
+    return name
+
+
+def decode_protection_level(value: int) -> str:
+    base = value & 0xF
+    names = [_PROTECTION_BASE_NAMES.get(base, f"0x{base:x}")]
+    remaining = value & ~0xF
+    for flag, name in _PROTECTION_FLAG_NAMES:
+        if remaining & flag:
+            names.append(name)
+            remaining &= ~flag
+    if remaining:
+        names.append(f"0x{remaining:x}")
+    return "|".join(names)
+
+
+def build_manifest_payload(
+    document: XmlTreeDocument,
+    table_loader: Callable[[], ResourceTable | None] | None = None,
+    min_sdk_hint: int | None = None,
+    target_sdk_hint: int | None = None,
+) -> dict:
+    manifest = document.manifest or XmlElement(tag="manifest")
+    application = manifest.child("application")
+    reader = ManifestReader(table_loader=table_loader)
+
+    package_value = manifest.plain_attr("package")
+    package = (coerce_str(package_value) or "") if package_value is not None else ""
+
+    uses_sdk = manifest.child("uses-sdk")
+    manifest_min = reader.sdk(uses_sdk, "minSdkVersion", "uses-sdk")
+    manifest_target = reader.sdk(uses_sdk, "targetSdkVersion", "uses-sdk")
+    min_sdk, min_source = (manifest_min, "manifest") if manifest_min is not None else (1, "framework_default")
+    if manifest_target is not None:
+        target_sdk, target_source = manifest_target, "manifest"
+    else:
+        target_sdk, target_source = min_sdk, "framework_default"
+    reader.set_min_sdk(min_sdk)
+    # Hints come from another tool's view of the same APK (aapt badging); they only flag disagreement.
+    sdk_mismatch = bool(min_sdk_hint and min_sdk_hint != min_sdk) or bool(target_sdk_hint and target_sdk_hint != target_sdk)
+
+    app_permission = reader.string(application, "permission", "application")
+    app_enabled_fact = reader.boolean(application, "enabled", "application")
+    app_enabled = _possibly_true(app_enabled_fact, default=True)
+
+    component_elements = application.children_of(*COMPONENT_TAGS) if application is not None else []
+    activity_permissions: dict[str, str | None] = {}
+    for element in component_elements:
+        if element.tag == "activity":
+            name = build_class_name(package, reader.string(element, "name", "activity"))
+            if name:
+                activity_permissions[name] = reader.string(element, "permission", name) or app_permission
+
+    exported_components: list[dict] = []
+    component_details: list[dict] = []
+    intent_filters: list[dict] = []
+    deep_links: list[dict] = []
+    provider_authorities: list[str] = []
+    file_provider: dict | None = None
+    exported_warnings: list[str] = []
+
+    for element in component_elements:
+        component_type = element.tag
+        raw_name = reader.string(element, "name", component_type)
+        name = build_class_name(package, raw_name) or "unknown"
+        target_activity = build_class_name(package, reader.string(element, "targetActivity", name))
+        has_intent_filter = bool(element.children_of("intent-filter"))
+
+        own_permission = reader.string(element, "permission", name)
+        read_permission = reader.string(element, "readPermission", name)
+        write_permission = reader.string(element, "writePermission", name)
+        if component_type == "provider":
+            effective_read = read_permission or own_permission or app_permission
+            effective_write = write_permission or own_permission or app_permission
+            permission = _provider_guard(effective_read, effective_write)
+            permission_source = _provider_permission_source(own_permission, read_permission, write_permission, app_permission)
+        elif component_type == "activity-alias":
+            inherited = activity_permissions.get(target_activity or "")
+            permission = own_permission or inherited
+            permission_source = "component" if own_permission else ("target_activity" if inherited else None)
+            effective_read = effective_write = None
+        else:
+            permission = own_permission or app_permission
+            permission_source = "component" if own_permission else ("application" if app_permission else None)
+            effective_read = effective_write = None
+
+        exported, exported_reason, exported_warning = _resolve_exported(
+            fact=reader.boolean(element, "exported", name),
+            component_type=component_type,
+            has_intent_filter=has_intent_filter,
+            min_sdk=min_sdk,
+            target_sdk=target_sdk,
+        )
+        if exported_warning:
+            exported_warnings.append(f"{name}: {exported_warning}")
+
+        enabled_fact = reader.boolean(element, "enabled", name)
+        enabled = app_enabled and _possibly_true(enabled_fact, default=True)
+        enabled_reason = _bool_reason(enabled_fact) if app_enabled else "application_disabled"
+
+        authorities = reader.string(element, "authorities", name)
+        if authorities:
+            provider_authorities.append(authorities)
+
+        exported_components.append(
+            {
+                "component_type": component_type,
+                "name": name,
+                "exported": exported,
+                "permission": permission,
+            }
+        )
+        component_details.append(
+            {
+                "component_type": component_type,
+                "class_name": name,
+                "declared_name": raw_name,
+                "target_activity": target_activity,
+                "exported": exported,
+                "exported_reason": exported_reason,
+                "enabled": enabled,
+                "enabled_reason": enabled_reason,
+                "permission": permission,
+                "permission_source": permission_source,
+                "read_permission": read_permission,
+                "write_permission": write_permission,
+                "effective_read_permission": effective_read,
+                "effective_write_permission": effective_write,
+                "grant_uri_permissions": _possibly_true(reader.boolean(element, "grantUriPermissions", name), default=False)
+                if component_type == "provider"
+                else None,
+                "process": reader.string(element, "process", name),
+                "warnings": [exported_warning] if exported_warning else [],
+            }
+        )
+
+        if component_type == "provider" and (
+            "fileprovider" in name.lower() or "fileprovider" in (authorities or "").lower()
+        ):
+            file_provider = {"name": name, "authorities": authorities}
+
+        filters, links = _extract_intent_filters(reader, name, element)
+        intent_filters.extend(filters)
+        deep_links.extend(links)
+
+    cleartext_fact = reader.boolean(application, "usesCleartextTraffic", "application")
+    if cleartext_fact.config_dependent:
+        reader.warnings.append(
+            f"application: android:usesCleartextTraffic={cleartext_fact.via_reference} is true on some device "
+            "configurations; reporting true"
+        )
+    cleartext = True if cleartext_fact.config_dependent else cleartext_fact.single
+
+    return {
+        "exported_components": sorted(exported_components, key=lambda item: (item["component_type"], item["name"])),
+        "component_details": sorted(component_details, key=lambda item: (item["component_type"], item["class_name"])),
+        "intent_filters": sorted(intent_filters, key=lambda item: (item["component"], item["index"])),
+        "deep_links": sorted(
+            deep_links,
+            key=lambda item: (
+                item.get("component", ""),
+                str(item.get("scheme", "")),
+                str(item.get("host", "")),
+                str(item.get("path_kind", "")),
+                str(item.get("path_value", "")),
+            ),
+        ),
+        "custom_permissions": _extract_custom_permissions(reader, manifest),
+        "provider_authorities": sorted(set(provider_authorities)),
+        "file_provider": file_provider,
+        "queries_visibility": _extract_queries(reader, manifest.child("queries")),
+        "cleartext_traffic_permitted": cleartext,
+        "network_security_config": _network_security_config(reader, application),
+        "application": {
+            "package": package or None,
+            "min_sdk": min_sdk,
+            "min_sdk_source": min_source,
+            "target_sdk": target_sdk,
+            "target_sdk_source": target_source,
+            "permission": app_permission,
+            "enabled": app_enabled,
+        },
+        "sdk_mismatch": sdk_mismatch,
+        "warnings": sorted(set(exported_warnings + reader.warnings)),
+        "resolution_stats": {
+            "references_seen": reader.references_seen,
+            "references_unresolved": reader.references_unresolved,
+            "resource_table_loaded": reader._table is not None,
+        },
+    }
+
+
+def _resolve_exported(
+    fact: BoolFact,
+    component_type: str,
+    has_intent_filter: bool,
+    min_sdk: int,
+    target_sdk: int,
+) -> tuple[bool, str, str | None]:
+    if fact.unresolved_reason is not None:
+        return True, "unresolved_reference_assumed_exported", None
+    if fact.config_dependent:
+        return True, "resource_reference_config_dependent", None
+    if fact.present and fact.single is not None:
+        return fact.single, "explicit_resource_reference" if fact.via_reference else "explicit", None
+
+    if component_type == "provider":
+        if target_sdk <= LEGACY_PROVIDER_EXPORTED_MAX_SDK:
+            return True, "implicit_legacy_provider_default", None
+        return False, "implicit_default", None
+
+    if has_intent_filter:
+        if target_sdk >= API_31_EXPORTED_REQUIRED:
+            warning = "missing explicit android:exported with intent-filter (API 31+)"
+            if min_sdk < API_31_EXPORTED_REQUIRED:
+                # Android 12+ refuses to install the app, but older supported devices apply the legacy default.
+                return True, "implicit_intent_filter_pre_api31_devices", warning
+            return False, "api31_requirement", warning
+        return True, "implicit_intent_filter", None
+
+    return False, "implicit_default", None
+
+
+def _possibly_true(fact: BoolFact, default: bool) -> bool:
+    if fact.unresolved_reason is not None:
+        return True
+    if not fact.possible:
+        return default
+    return True in fact.possible
+
+
+def _bool_reason(fact: BoolFact) -> str:
+    if fact.unresolved_reason is not None:
+        return "unresolved_reference_assumed_true"
+    if fact.config_dependent:
+        return "resource_reference_config_dependent"
+    if fact.possible:
+        return "explicit_resource_reference" if fact.via_reference else "explicit"
+    return "default"
+
+
+def _provider_guard(read: str | None, write: str | None) -> str | None:
+    # A provider is only fully guarded when both directions require a permission.
+    if not read or not write:
+        return None
+    if read == write:
+        return read
+    return f"read:{read}|write:{write}"
+
+
+def _provider_permission_source(
+    own: str | None, read: str | None, write: str | None, application: str | None
+) -> str | None:
+    if read or write:
+        return "component_read_write" if own is None else "component"
+    if own:
+        return "component"
+    if application:
+        return "application"
+    return None
+
+
+def _extract_intent_filters(reader: ManifestReader, component_name: str, element: XmlElement) -> tuple[list[dict], list[dict]]:
+    filters: list[dict] = []
+    deep_links: list[dict] = []
+    for index, filter_element in enumerate(element.children_of("intent-filter")):
+        context = f"{component_name} intent-filter[{index}]"
+        actions = sorted(
+            {value for value in (reader.string(item, "name", context) for item in filter_element.children_of("action")) if value}
+        )
+        categories = sorted(
+            {value for value in (reader.string(item, "name", context) for item in filter_element.children_of("category")) if value}
+        )
+        data_entries = [
+            {
+                "scheme": reader.string(item, "scheme", context),
+                "host": reader.string(item, "host", context),
+                "port": reader.string(item, "port", context),
+                "path": reader.string(item, "path", context),
+                "path_prefix": reader.string(item, "pathPrefix", context),
+                "path_pattern": reader.string(item, "pathPattern", context),
+                "mime_type": reader.string(item, "mimeType", context),
+            }
+            for item in filter_element.children_of("data")
+        ]
+        auto_verify = _possibly_true(reader.boolean(filter_element, "autoVerify", context), default=False)
+        filters.append(
+            {
+                "component": component_name,
+                "index": index,
+                "actions": actions,
+                "categories": categories,
+                "data": data_entries,
+                "auto_verify": auto_verify,
+            }
+        )
+        if "android.intent.action.VIEW" not in actions or "android.intent.category.BROWSABLE" not in categories:
+            continue
+        for data in data_entries:
+            path_value = data["path"] or data["path_prefix"] or data["path_pattern"]
+            deep_links.append(
+                {
+                    "component": component_name,
+                    "scheme": data["scheme"],
+                    "host": data["host"],
+                    "port": data["port"],
+                    "path": data["path"],
+                    "path_prefix": data["path_prefix"],
+                    "path_pattern": data["path_pattern"],
+                    "path_kind": _path_kind(data),
+                    "path_value": path_value,
+                    "auto_verify": auto_verify,
+                    "uri_pattern": _build_uri_pattern(data, path_value),
+                }
+            )
+    return filters, deep_links
+
+
+def _path_kind(data: dict) -> str:
+    if data.get("path"):
+        return "path"
+    if data.get("path_prefix"):
+        return "pathPrefix"
+    if data.get("path_pattern"):
+        return "pathPattern"
+    return "none"
+
+
+def _build_uri_pattern(data: dict, path_value: str | None) -> str:
+    scheme = data.get("scheme") or "*"
+    host = data.get("host") or "*"
+    port = data.get("port")
+    port_part = f":{port}" if port else ""
+    return f"{scheme}://{host}{port_part}{path_value or ''}"
+
+
+def _extract_custom_permissions(reader: ManifestReader, manifest: XmlElement) -> list[dict]:
+    permissions = []
+    for element in manifest.children_of("permission"):
+        name = reader.string(element, "name", "permission")
+        if not name:
+            continue
+        permissions.append({"name": name, "protection_level": _protection_level(reader, element, name)})
+    return sorted(permissions, key=lambda item: item["name"])
+
+
+def _protection_level(reader: ManifestReader, element: XmlElement, context: str) -> str | None:
+    value = element.attr("protectionLevel")
+    if value is None:
+        # The framework default is "normal".
+        return None
+    if value.is_reference:
+        resolution = reader.resolve(value)
+        if not resolution.resolved or resolution.baseline is None:
+            reader.warnings.append(f"{context}: android:protectionLevel={resolution.reference} could not be resolved")
+            return resolution.reference
+        value = resolution.baseline
+    if value.type == TYPE_STRING:
+        # Decoded-XML sources (apkanalyzer) already print flag names.
+        return value.text
+    level = coerce_int(value)
+    return decode_protection_level(level & 0xFFFFFFFF) if level is not None else value.display()
+
+
+def _network_security_config(reader: ManifestReader, application: XmlElement | None) -> dict | None:
+    value = application.attr("networkSecurityConfig") if application is not None else None
+    if value is None or value.is_null:
+        return None
+    if not value.is_reference:
+        text = coerce_str(value)
+        return {"resource": text} if text else None
+    resolution = reader.resolve(value)
+    config: dict = {"resource": resolution.reference}
+    if resolution.resource_id is not None:
+        config["resource_id"] = f"0x{resolution.resource_id:08x}"
+    if resolution.resolved:
+        paths = sorted({text for text in (coerce_str(item) for item in resolution.values) if text})
+        if len(paths) == 1:
+            config["path"] = paths[0]
+        elif paths:
+            config["paths"] = paths
+    else:
+        reader.warnings.append(
+            f"application: android:networkSecurityConfig={resolution.reference} could not be resolved "
+            f"({resolution.unresolved_reason})"
+        )
+    return config
+
+
+def _extract_queries(reader: ManifestReader, queries: XmlElement | None) -> list[dict]:
+    if queries is None:
+        return []
+    entries: list[dict] = []
+    for child in queries.children:
+        if child.tag == "package":
+            entries.append({"type": "package", "name": reader.string(child, "name", "queries")})
+        elif child.tag == "provider":
+            entries.append({"type": "provider", "authorities": reader.string(child, "authorities", "queries")})
+        elif child.tag == "intent":
+            actions = sorted(
+                {value for value in (reader.string(item, "name", "queries") for item in child.children_of("action")) if value}
+            )
+            categories = sorted(
+                {value for value in (reader.string(item, "name", "queries") for item in child.children_of("category")) if value}
+            )
+            entries.append({"type": "intent", "actions": actions, "categories": categories})
+    return sorted(
+        entries,
+        key=lambda item: (item.get("type", ""), str(item.get("name") or item.get("authorities") or item.get("actions"))),
+    )

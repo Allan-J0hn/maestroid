@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from maestroid.analysis.java_source import extract_methods
 from maestroid.models import DecompileAnalysisPayload
 
 
@@ -21,6 +22,12 @@ class CodeFile:
     language: str
     line_count: int = 0
     method_blocks: tuple[MethodBlock, ...] = field(default_factory=tuple)
+
+    def method_name_for_line(self, line_number: int) -> str:
+        for method in self.method_blocks:
+            if method.start_line <= line_number <= method.end_line:
+                return method.name
+        return "unknown"
 
 
 @dataclass(frozen=True)
@@ -46,14 +53,19 @@ def build_code_index(payload: DecompileAnalysisPayload) -> CodeIndex:
         file_path = entry["file_path"]
         full_path = Path(source_root) / file_path
         line_count = 0
+        method_blocks: tuple[MethodBlock, ...] = tuple()
         if full_path.exists():
-            line_count = sum(1 for _ in full_path.open("r", encoding="utf-8", errors="ignore"))
+            source_text = full_path.read_text(encoding="utf-8", errors="ignore")
+            lines = source_text.splitlines()
+            line_count = len(lines)
+            method_blocks = _extract_method_blocks(lines)
         files.append(
             CodeFile(
                 file_path=file_path,
                 class_name=entry["class_name"],
                 language=_language_for_path(file_path),
                 line_count=line_count,
+                method_blocks=method_blocks,
             )
         )
 
@@ -90,3 +102,10 @@ def _source_entries(payload: DecompileAnalysisPayload) -> list[dict[str, Any]]:
             }
         )
     return fallback_entries
+
+
+def _extract_method_blocks(lines: list[str]) -> tuple[MethodBlock, ...]:
+    return tuple(
+        MethodBlock(name=method.name, start_line=method.start_line, end_line=method.end_line)
+        for method in extract_methods(lines)
+    )

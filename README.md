@@ -1,8 +1,23 @@
 # maestroid
 
-Research-grade autonomous static security analysis framework for Android APKs.
+Research-grade deterministic static security analysis framework for Android APKs, with supporting design material for future OpenClaw orchestration and bounded analyst-assist automation.
 
-This repository now includes a **Phase 1 runnable scaffold** with deterministic workflow orchestration, typed skill contracts, schema-validated findings output, and disclosure-safe reporting.
+This repository now includes a runnable deterministic core with typed skill contracts, schema-validated findings output, evaluation harnesses, disclosure-safe reporting, and supporting OpenClaw target-state design material.
+
+## Current Project Direction
+
+The current implementation direction is:
+
+- keep APK extraction and evidence generation deterministic and contract-validated
+- improve real-world signal quality before expanding detector breadth
+- treat OpenClaw as a target-state control plane for governance, isolation, retries, and approval gates
+- reserve agentic reasoning for bounded post-analysis tasks such as triage, correlation, prioritization, and report drafting
+
+What this means in practice:
+
+- the current runtime path is the internal maestroid workflow engine and Python skill registry
+- the OpenClaw material in this repository is currently a design pack, contract pack, and validation surface, not the active APK-scanning runtime
+- the project is intentionally not pursuing a free-form multi-agent APK analysis runtime at this stage
 
 ## Included Design Artifacts
 
@@ -13,6 +28,8 @@ This repository now includes a **Phase 1 runnable scaffold** with deterministic 
   - Security model for agent execution
   - MVP and scaling roadmap
   - Risk analysis and evaluation methodology
+- [docs/roadmap.md](docs/roadmap.md)
+  - Phased delivery roadmap with milestones and definition-of-done gates
 - schemas/findings.schema.json
   - Canonical evidence-backed findings schema
 - workflows/maestroid.workflow.json
@@ -21,7 +38,7 @@ This repository now includes a **Phase 1 runnable scaffold** with deterministic 
 ## OpenClaw Design Pack
 
 - [docs/openclaw-maestroid-design.md](docs/openclaw-maestroid-design.md)
-  - OpenClaw-first architecture, control/data plane split, bounded LLM model
+  - Target-state OpenClaw control-plane architecture, control/data plane split, bounded LLM model
 - [docs/openclaw-skills-spec.md](docs/openclaw-skills-spec.md)
   - Mandatory skill definitions with explicit input/output schemas and permissions
 - [workflows/lobster.maestroid.workflow.yaml](workflows/lobster.maestroid.workflow.yaml)
@@ -29,7 +46,7 @@ This repository now includes a **Phase 1 runnable scaffold** with deterministic 
 - [openclaw/skills/registry.yaml](openclaw/skills/registry.yaml)
   - Skill registry with allowlists, file scopes, network policy, and write boundaries
 - [openclaw/agents/multi-agent.profile.yaml](openclaw/agents/multi-agent.profile.yaml)
-  - Optional OpenClaw multi-agent routing and isolation profile
+  - Optional future OpenClaw multi-agent routing and isolation profile
 - [docs/openclaw-permission-matrix.md](docs/openclaw-permission-matrix.md)
   - Consolidated permission matrix
 - [docs/openclaw-agent-threat-model.md](docs/openclaw-agent-threat-model.md)
@@ -147,7 +164,7 @@ Copy local tool env template:
 cp tools.env.example tools.env
 ```
 
-## Runtime Scaffold (Phase 1)
+## Current Runtime
 
 - Python package source: `src/maestroid`
 - CLI entrypoint: `maestroid`
@@ -158,6 +175,23 @@ cp tools.env.example tools.env
   - `findings.json`
   - `report.md`
   - `run_manifest.json`
+
+Current runtime note:
+
+- APK analysis currently runs through `src/maestroid/cli.py`, `src/maestroid/workflow_engine.py`, and `src/maestroid/registry.py`
+- OpenClaw assets are validated and versioned in-repo, but they are not yet the runtime execution path for APK scanning
+- the runtime is beyond a bare scaffold, but it is still being hardened primarily around precision, provenance, and policy-governed execution semantics
+
+## Roadmap
+
+The project roadmap is maintained in [docs/roadmap.md](docs/roadmap.md).
+
+Near-term priorities are:
+
+- extraction fidelity for manifest and decompile stages
+- real-world precision and negative-fixture coverage
+- stronger ownership and structural "what touches what" modeling
+- disciplined OpenClaw adoption only after deterministic runtime quality is strong enough
 
 ## Quick Start
 
@@ -185,6 +219,13 @@ cp tools.env.example tools.env
 
   ```bash
   maestroid /path/to/app.apk --output-dir ./out --enable-dataflow
+  ```
+
+  Optional source/sink profile override:
+
+  ```bash
+  maestroid /path/to/app.apk --output-dir ./out --enable-dataflow \
+    --dataflow-source-sink-profile android-default
   ```
 
 4. Optional apk-obfuscan secrets enrichment:
@@ -244,7 +285,7 @@ PYTHONPATH=src pytest -q tests/test_determinism.py tests/test_rule_pack_v1.py
 
 ## Evaluation Harness
 
-Use the benchmark harness to score existing `findings.json` artifacts against expected findings.
+Use the benchmark harnesses to score detector families, existing `findings.json` artifacts, and raw synthetic dataflow behavior against expected outcomes.
 
 Run with make:
 
@@ -252,7 +293,16 @@ Run with make:
 make evaluate
 ```
 
-Run script directly:
+Run detector benchmark directly:
+
+```bash
+.venv/bin/python scripts/evaluate_detectors.py \
+  --manifest testdata/detectors/benchmark.json \
+  --json-out out-eval/detectors-summary.json \
+  --md-out out-eval/detectors-report.md
+```
+
+Run findings benchmark directly:
 
 ```bash
 .venv/bin/python scripts/evaluate_findings.py \
@@ -265,18 +315,39 @@ Benchmark manifest:
 
 - `testdata/evaluation-benchmark.json`
 - Matching strategy: `rule_id + file_path + class_name + line_start`
-- Exploitability tier policy: optional (warning only)
+- Exploitability tier policy: required for benchmarked findings that declare `exploitability_tier`
 - Strictness policy: warn-and-continue (invalid cases/items are skipped)
 
 Outputs:
 
+- `out-eval/detectors-summary.json`: detector-family benchmark metrics and warnings
+- `out-eval/detectors-report.md`: markdown report for detector-family benchmark review
 - `out-eval/summary.json`: aggregate + per-case metrics and warnings
 - `out-eval/report.md`: markdown report for quick review
+- `out-eval/dataflow-summary.json`: raw synthetic dataflow benchmark metrics
+- `out-eval/dataflow-report.md`: markdown report for raw dataflow benchmark review
 
 Computed metrics:
 
-- Per-case and aggregate: `TP`, `FP`, `FN`, `precision`, `recall`, `F1`
-- Optional tier metric: `tier_accuracy` when expected `exploitability_tier` is provided
+- Per-case and aggregate detector metrics: `TP`, `FP`, `FN`, `precision`, `recall`, `F1`, `ownership_accuracy`, `severity_accuracy`
+- Experimental `api_misuse` benchmark metrics: `method_accuracy`, `metadata_accuracy` for method attribution and canonical API contract fields
+- Findings benchmark metrics: `tier_accuracy` and `method_accuracy` when expected exploitability tiers or method names are declared
+- Raw dataflow benchmark: `ownership_accuracy`, `path_accuracy`, `coverage_accuracy`, `profile_accuracy`
+
+Raw synthetic dataflow benchmark:
+
+```bash
+.venv/bin/python scripts/evaluate_dataflow.py \
+  --manifest testdata/dataflow/benchmark.json \
+  --json-out out-eval/dataflow-summary.json \
+  --md-out out-eval/dataflow-report.md
+```
+
+Interpretation guidance:
+
+- detector-family and synthetic dataflow benchmarks show what the deterministic pipeline can prove on curated fixtures
+- end-to-end findings benchmarks are the main quality check for real-world usefulness and prioritization quality
+- improving real-world precision is a higher near-term priority than expanding detector families or agent complexity
 
 ## Determinism & Safety Guarantees
 
@@ -285,6 +356,16 @@ Computed metrics:
 - LLM stage is constrained: dedup/triage/confidence/remediation only.
 - No new findings can be created by LLM reasoning.
 - Pipeline ends in review-required state before disclosure.
+
+## Manifest Analysis
+
+`manifest-analysis` reads the binary manifest through `aapt dump xmltree` (preferred) or `aapt2 dump xmltree`, with `apkanalyzer manifest print` as a last resort. Configure binaries with `AAPT_BIN`, `AAPT2_BIN` and `APKANALYZER_BIN`; otherwise `aapt`/`aapt2`/`apkanalyzer` are looked up on `PATH`.
+
+- Framework attributes are bound by resource ID, as Android does, so manifests whose attribute names were stripped or renamed by a protector parse the same as clean ones. Name anomalies are reported under `provenance.attribute_name_anomalies`.
+- Resource references (`@bool/...`, `@string/...`, `@xml/...`) are resolved from the APK resource table. Values that differ across device configurations, or cannot be resolved, are reported conservatively (as exposed) with an explicit `exported_reason`.
+- Component semantics follow PackageManager: relative class names, application and activity-alias permission inheritance, provider read/write permissions, the API 31 `android:exported` rule and the legacy provider default.
+- The framework attribute table is generated from the SDK: `python scripts/generate_framework_attrs.py --aapt <build-tools>/aapt --android-jar <platforms>/android-NN/android.jar`.
+- Test fixtures are real tool output for ground-truth manifests in `testdata/manifest_fixtures/src`; rebuild them with `python scripts/build_manifest_fixtures.py --build-tools <build-tools> --android-jar <platforms>/android-NN/android.jar`. Set `AAPT_BIN` to also run the live-tool tests.
 
 ## Scope
 
@@ -295,14 +376,19 @@ This project specification is strictly defensive and disclosure-safe:
 
 ## Current Scaffold Limitations
 
-- `manifest-analysis` and `decompile-analysis` still require full hardened adapter parity across APK variants.
-- `dataflow-analysis` now runs deterministic static source/sink correlation; full FlowDroid parity is still pending.
+- `decompile-analysis` still requires full hardened adapter parity across APK variants.
+- `manifest-analysis` does not yet merge `<data>` elements across an intent filter when building deep links, and does not evaluate the network security config file.
+- `dataflow-analysis` now runs a deterministic profile-backed static source/sink analyzer with structured flow evidence, coverage, and limitations.
 - `apk-unpack` currently extracts minimal metadata using zip inspection only.
 - Rule and secrets modules are baseline placeholders to validate end-to-end flow.
+- OpenClaw assets in this repository are not yet the runtime execution plane for APK scanning.
+- Agentic assistance is not yet used to analyze APKs at runtime; any future agent use is intended to be bounded to post-analysis triage, correlation, and reporting over structured evidence.
 
 ## Next Implementation Targets
 
+- Improve real-world precision and prioritization quality on benchmarked APK outputs.
+- Tighten partial-result, provenance, and artifact publication semantics.
 - Connect pinned `jadx` adapter for deterministic decompilation index generation.
-- Add binary manifest parser adapter for accurate app metadata and attack surface extraction.
-- Integrate FlowDroid adapter with fixed source/sink configuration.
-- Replace placeholder rules with a versioned OWASP-aligned rule pack.
+- Add a tolerant native binary-XML parser as a fallback for manifests crafted to make aapt/aapt2 fail.
+- Expand dataflow and rule evaluation with negative fixtures that reflect real APK noise.
+- Treat OpenClaw adoption as a staged control-plane migration after deterministic runtime behavior is sufficiently hardened.

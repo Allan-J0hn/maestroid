@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ground-truth manifest: providers default to exported when targetSdkVersion <= 16. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.legacy">
+
+    <uses-sdk android:minSdkVersion="9" android:targetSdkVersion="16" />
+
+    <application>
+        <provider android:name=".LegacyProvider" android:authorities="com.example.legacy.data" />
+        <activity android:name=".ViewerActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

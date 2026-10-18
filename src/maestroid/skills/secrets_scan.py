@@ -50,6 +50,7 @@ class SecretsScanSkill(Skill):
         }
         return SkillResult(
             status="success" if bundle.text_inventory.files else "partial",
+            produced_artifact_refs=["artifact:secrets-scan:raw"],
             structured_payload=payload,
             meta=self._meta("secrets-scan-regex+obfuscan-v1"),
         )

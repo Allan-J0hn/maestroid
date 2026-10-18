@@ -20,7 +20,9 @@ test: env
 	.venv/bin/python -m pytest -q
 
 evaluate: env
+	.venv/bin/python scripts/evaluate_detectors.py --manifest testdata/detectors/benchmark.json --json-out out-eval/detectors-summary.json --md-out out-eval/detectors-report.md
 	.venv/bin/python scripts/evaluate_findings.py --manifest testdata/evaluation-benchmark.json --json-out out-eval/summary.json --md-out out-eval/report.md
+	.venv/bin/python scripts/evaluate_dataflow.py --manifest testdata/dataflow/benchmark.json --json-out out-eval/dataflow-summary.json --md-out out-eval/dataflow-report.md
 
 ci-run:
 	bash scripts/ci-run.sh run $(TARGET) $(REF)

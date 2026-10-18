@@ -4,6 +4,7 @@ from pathlib import Path
 
 from maestroid.analysis import AnalysisBundle, build_manifest_graph
 from maestroid.detectors import DetectorFamily, DetectorRuntime, build_default_registry
+from maestroid.detectors.patterns.android_api import AndroidApiPatternDetector
 from maestroid.models import RunContext
 
 
@@ -99,6 +100,7 @@ def test_analysis_bundle_builds_shared_facts(tmp_path: Path) -> None:
     assert len(bundle.code_index.files) == 2
     assert bundle.ownership_index.for_class_name("com.example.MainActivity").kind == "first_party"
     assert bundle.ownership_index.for_class_name("com.google.analytics.AnalyticsSdk").kind == "third_party"
+    assert bundle.code_index.files[0].method_blocks == ()
 
 
 def test_manifest_graph_exposes_exported_without_permission(tmp_path: Path) -> None:
@@ -135,5 +137,54 @@ def test_detector_runtime_runs_default_api_detector(tmp_path: Path) -> None:
 
     assert execution.detector_count == 1
     assert len(execution.matches) == 1
-    assert execution.matches[0]["api_symbol"] == "WebSettings.setJavaScriptEnabled"
-    assert execution.matches[0]["confidence_basis"]["ownership"] == "first_party"
+    match = execution.matches[0]
+    assert match["rule_id"] == "MST-WEBVIEW-001"
+    assert match["category"] == "webview"
+    assert match["api_symbol"] == "WebSettings.setJavaScriptEnabled"
+    assert match["confidence_basis"]["ownership"] == "first_party"
+    assert match["primary_location"]["method_name"] == "configure"
+    assert match["owasp"]["maswe"] == ["MASWE-0030"]
+    assert "Disable JavaScript unless strictly required" in match["remediation"]
+
+
+def test_detector_runtime_emits_canonical_bridge_rule_metadata(tmp_path: Path) -> None:
+    source_root = tmp_path / "sources"
+    source_file = source_root / "com" / "google" / "analytics" / "AnalyticsSdk.java"
+    source_file.parent.mkdir(parents=True)
+    source_file.write_text(
+        """
+        class AnalyticsSdk {
+            void hook(android.webkit.WebView webView, Object bridge) {
+                webView.addJavascriptInterface(bridge, \"bridge\");
+            }
+        }
+        """.strip(),
+        encoding="utf-8",
+    )
+    main_file = source_root / "com" / "example" / "MainActivity.java"
+    main_file.parent.mkdir(parents=True)
+    main_file.write_text("class MainActivity {}\n", encoding="utf-8")
+
+    bundle = AnalysisBundle.from_context(_make_context(tmp_path, source_root))
+    runtime = DetectorRuntime(build_default_registry())
+
+    execution = runtime.run_family(bundle, DetectorFamily.API_MISUSE)
+
+    assert execution.detector_count == 1
+    assert len(execution.matches) == 1
+    match = execution.matches[0]
+    assert match["rule_id"] == "MST-WEBVIEW-002"
+    assert match["api_symbol"] == "WebView.addJavascriptInterface"
+    assert match["misuse_kind"] == "javascript_bridge_exposed"
+    assert match["primary_location"]["method_name"] == "hook"
+    assert match["confidence_basis"]["ownership"] == "third_party"
+    assert match["severity"] == "high"
+    assert match["owasp"]["maswe"] == ["MASWE-0031"]
+
+
+def test_android_api_detector_is_experimental_not_shipped_by_default() -> None:
+    detector = AndroidApiPatternDetector()
+
+    assert detector.meta.family == DetectorFamily.API_MISUSE
+    assert detector.meta.enabled_by_default is False
+    assert "canonical rule-pack path" in detector.meta.description

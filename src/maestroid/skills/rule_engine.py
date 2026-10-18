@@ -5,7 +5,7 @@ from typing import cast
 
 from maestroid.analysis import AnalysisBundle
 from maestroid.detectors import DetectorRuntime, build_rule_engine_registry, build_rule_engine_registry_from_pack, load_rule_family_packs
-from maestroid.detectors.contracts import ManifestPolicyMatch, PatternRuleMatch
+from maestroid.detectors.contracts import ApiMisuseMatch, ManifestPolicyMatch, PatternRuleMatch
 from maestroid.models import RuleEnginePayload, RuleMatch, SkillResult
 from maestroid.skills.base import Skill, SkillMeta
 
@@ -36,7 +36,8 @@ class RuleEngineSkill(Skill):
         deduped = []
         seen = set()
         for match in matches:
-            key = (match["rule_id"], match["file_path"], match["line_number"])
+            # Manifest matches all sit at AndroidManifest.xml:1, so the class name tells components apart.
+            key = (match["rule_id"], match["file_path"], match["line_number"], match["class_name"])
             if key in seen:
                 continue
             seen.add(key)
@@ -48,6 +49,7 @@ class RuleEngineSkill(Skill):
         }
         return SkillResult(
             status="success" if bundle.code_index.files else "partial",
+            produced_artifact_refs=["artifact:rule-engine:raw"],
             structured_payload=payload,
             meta=self._meta("rule-engine-pack-v1"),
         )
@@ -58,7 +60,7 @@ class RuleEngineSkill(Skill):
             return build_rule_engine_registry_from_pack(loaded_pack)
         return build_rule_engine_registry(self.rule_pack_path)
 
-    def _to_rule_match(self, raw_match: PatternRuleMatch | ManifestPolicyMatch) -> RuleMatch:
+    def _to_rule_match(self, raw_match: PatternRuleMatch | ManifestPolicyMatch | ApiMisuseMatch) -> RuleMatch:
         location = raw_match["primary_location"]
         return {
             "title": raw_match["title"],
@@ -69,6 +71,7 @@ class RuleEngineSkill(Skill):
             "engine_version": raw_match.get("engine_version", "0.2.0"),
             "file_path": location["file_path"],
             "class_name": location["class_name"],
+            "method_name": location["method_name"],
             "line_number": location["line_start"],
             "snippet": raw_match.get("snippet", raw_match["summary"]),
             "component_name": raw_match.get("component_name"),

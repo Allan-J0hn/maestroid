@@ -1,5 +1,9 @@
 # OpenClaw CI/CD Validation
 
+This validation gate proves consistency of the OpenClaw design pack and packaged skill contracts.
+
+It does not mean the repository is already executing APK scans through OpenClaw at runtime. The current value of this gate is to keep the target-state contract pack coherent and ready for staged adoption.
+
 ## Contract Validation Gate
 
 CI must run contract validation on every PR and main-branch push:
@@ -37,3 +41,8 @@ When adding a new Skill:
 4. Ensure PR passes the workflow gate.
 5. Update `testdata/skill-fixtures.json` if required contract fields changed.
 6. Add or update `openclaw/skills/packages/<skill_id>/skill.yaml` and `skill.py`.
+
+When deciding whether to add a new OpenClaw skill, prefer this order:
+1. add or harden the deterministic maestroid runtime behavior first
+2. add tests and evaluation coverage for the new behavior
+3. then mirror that behavior into the OpenClaw design pack and validation assets
