@@ -184,6 +184,7 @@ class ReportGeneratorSkill(Skill):
             "warnings": list(manifest_payload.get("warnings", [])),
             "declared_interactions": declared_interactions,
             "code_summary": code_summary,
+            "decompilation": _decompilation_summary(decompile_payload),
         }
 
     def _build_markdown(self, findings_json: dict, overview: dict[str, Any]) -> str:
@@ -229,6 +230,7 @@ class ReportGeneratorSkill(Skill):
                 lines.append(f"- Manifest components backed by decompiled code: {code_summary['manifest_backed_components']}")
         else:
             lines.append("- Decompiled source footprint: unavailable")
+        lines.append(f"- Decompilation: {_decompilation_line(overview['decompilation'])}")
 
         if overview["warnings"]:
             lines.append(f"- Manifest warnings: {overview['warnings']}")
@@ -335,6 +337,7 @@ class ReportGeneratorSkill(Skill):
                 lines.append(f"- Manifest components backed by decompiled code: {code_summary['manifest_backed_components']}")
         else:
             lines.append("- Decompiled source footprint unavailable")
+        lines.append(f"- Decompilation: {_decompilation_line(overview['decompilation'])}")
 
         lines.extend(["", "## Declared Interaction Points"])
         if not overview["declared_interactions"]:
@@ -355,6 +358,25 @@ class ReportGeneratorSkill(Skill):
                 lines.append(f"- Review exported component without permission: {component_name}")
 
         return "\n".join(lines) + "\n"
+
+
+def _decompilation_summary(decompile_payload: DecompileAnalysisPayload | None) -> dict[str, Any]:
+    if not decompile_payload:
+        return {"status": "unavailable", "jadx_version": None, "errors_count": 0}
+    jadx = decompile_payload.get("tooling", {}).get("jadx", {})
+    return {
+        "status": decompile_payload.get("status", "unknown"),
+        "jadx_version": jadx.get("version"),
+        "errors_count": int(jadx.get("errors_count", 0) or 0),
+    }
+
+
+def _decompilation_line(summary: dict[str, Any]) -> str:
+    # Findings only cover code jadx managed to decompile, so failures belong next to the footprint.
+    line = f"{summary['status']} (jadx {summary['jadx_version'] or 'unknown'})"
+    if summary["errors_count"]:
+        line += f"; {summary['errors_count']} classes or methods failed to decompile and were not analyzed"
+    return line
 
 
 _SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}

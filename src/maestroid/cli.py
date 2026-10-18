@@ -97,7 +97,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--strict-tools",
         action="store_true",
-        help="Fail closed when tool versions violate reproducibility policy (e.g., jadx dev builds)",
+        help="Fail closed when tool versions violate reproducibility policy (jadx dev builds or a version other than tools/toolchain.lock.json)",
     )
     return parser.parse_args()
 
@@ -342,7 +342,7 @@ def _collect_tooling_snapshot(context: RunContext) -> dict:
             "fallbacks": ["jadx"],
             "version_args": ["--version"],
             "commands": {
-                "decompile": ["--show-bad-code", "--no-imports", "--deobf", "-d", "<out_dir>", "<apk>"],
+                "decompile": ["--show-bad-code", "--no-imports", "--deobf", "--log-level", "error", "-d", "<out_dir>", "<apk>"],
             },
         },
         {

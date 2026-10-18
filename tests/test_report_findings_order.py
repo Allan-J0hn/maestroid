@@ -54,3 +54,21 @@ def test_report_lists_findings_by_priority_with_location_and_remediation() -> No
     assert positions == sorted(positions)
     assert "- Location: com.example.DataProvider (AndroidManifest.xml:1)" in markdown
     assert "- Remediation: Fix com.vendor.Helper." in markdown
+
+
+def test_report_states_decompilation_failures_next_to_the_footprint() -> None:
+    skill = ReportGeneratorSkill()
+    decompile = {
+        "decompiler": "jadx",
+        "status": "executed_with_errors",
+        "source_root": "/nonexistent",
+        "source_index": [],
+        "notes": "",
+        "tooling": {"jadx": {"version": "1.5.6", "errors_count": 486}},
+    }
+    overview = skill._build_overview(APK, MANIFEST, decompile)  # type: ignore[arg-type]
+    findings_json = {"apk": APK, "summary": {"total_findings": 0, "by_severity": {}}, "findings": []}
+
+    expected = "- Decompilation: executed_with_errors (jadx 1.5.6); 486 classes or methods failed to decompile and were not analyzed"
+    assert expected in skill._build_markdown(findings_json, overview)
+    assert expected in skill._build_overview_markdown(APK, overview)

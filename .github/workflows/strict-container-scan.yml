@@ -1,0 +1,52 @@
+name: Strict Container Scan
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [ main ]
+
+jobs:
+  strict-scan:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_NAME: maestroid-strict-runtime:ci
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The jadx version and its release checksum come from tools/toolchain.lock.json.
+      - name: Build strict runtime image
+        run: |
+          docker build \
+            -f docker/strict-runtime.Dockerfile \
+            -t "$IMAGE_NAME" .
+
+      - name: Verify locked toolchain in container
+        run: |
+          docker run --rm \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            "$IMAGE_NAME" \
+            python3 scripts/verify_toolchain_lock.py
+
+      - name: Run strict mode scan in container
+        run: |
+          docker run --rm \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            -e AAPT_BIN=/usr/bin/aapt \
+            -e APKSIGNER_BIN=/usr/bin/apksigner \
+            -e JADX_BIN=/usr/local/bin/jadx \
+            -e MAESTROID_STRICT_TOOLS=1 \
+            "$IMAGE_NAME" \
+            /bin/bash -lc "PYTHONPATH=src python3 -m maestroid.cli sample.apk --strict-tools --output-dir out-ci"
+
+      - name: Upload strict scan artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestroid-strict-scan-artifacts
+          path: |
+            out-ci/findings.json
+            out-ci/report.md
+            out-ci/run_manifest.json

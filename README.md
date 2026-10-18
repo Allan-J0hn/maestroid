@@ -109,13 +109,10 @@ make env
 - Lock verifier: [scripts/verify_toolchain_lock.py](scripts/verify_toolchain_lock.py)
 - CI strict scan workflow: [.github/workflows/strict-container-scan.yml](.github/workflows/strict-container-scan.yml)
 
-Build local strict runtime:
+Build local strict runtime (the jadx version and its release checksum are read from `tools/toolchain.lock.json`; pass `--build-arg JADX_VERSION=... --build-arg JADX_SHA256=...` to override both):
 
 ```bash
-docker build -f docker/strict-runtime.Dockerfile \
-  --build-arg JADX_VERSION=1.5.0 \
-  --build-arg JADX_SHA256=<official_sha256> \
-  -t maestroid-strict-runtime:local .
+docker build -f docker/strict-runtime.Dockerfile -t maestroid-strict-runtime:local .
 ```
 
 Run strict pipeline in container:
@@ -130,10 +127,14 @@ docker run --rm -v "$PWD:/workspace" -w /workspace \
   /bin/bash -lc "python3 scripts/verify_toolchain_lock.py && PYTHONPATH=src python3 -m maestroid.cli sample.apk --strict-tools --output-dir out-ci"
 ```
 
-Set `JADX_1_5_0_SHA256` as a GitHub repository secret for CI image builds.
-Accepted formats:
-- raw 64-char SHA256 hex, or
-- full checksum line containing the 64-char hash (workflow normalizes automatically).
+To change the jadx version, update `version`, `version_regex`, `release_url` and `sha256` under `tools.jadx` in `tools/toolchain.lock.json`; the image build and CI read them from there.
+
+### jadx runtime notes
+
+- maestroid targets jadx 1.5.6. With `--strict-tools`, any other version fails the decompile stage (`JADX_VERSION_MISMATCH`); otherwise the mismatch is recorded as `version_matches_lock: false` in the decompile tooling.
+- jadx 1.5.6 exits with code 3 when some classes or methods fail to decompile but sources were written. maestroid reports that as `executed_with_errors` and records `errors_count` and the failed nodes from jadx's error report; `no_sources` means jadx finished without producing any source files.
+- The decompile timeout defaults to 1800 seconds; set `MAESTROID_JADX_TIMEOUT_SECONDS` to change it. A timeout is reported as `timed_out` and the partial source tree is not treated as complete.
+- The jadx launcher lets the JVM use up to 70% of system memory (about 22 GB peak on the largest corpus APK). When running several decompilations in parallel, cap the heap through the environment, for example `JADX_OPTS="-Xmx8g"`.
 
 Run CI workflows from terminal:
 

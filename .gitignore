@@ -33,5 +33,6 @@ tmp_apk/
 .vscode/
 .idea/
 
-# Local GitHub metadata and workspace customization
-.github/
+# Local GitHub metadata and workspace customization; CI workflows stay tracked
+.github/*
+!.github/workflows/
