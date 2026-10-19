@@ -25,9 +25,26 @@ _ERROR_COUNT = re.compile(r"finished with errors, count: (\d+)")
 _LOAD_ERROR_COUNT = re.compile(r"Loading finished with errors! Count: (\d+)")
 _FAILED_NODE = re.compile(r"^ERROR -\s+(Method|Class|Field): (.+)$")
 
-# jadx reads <input>.jobf next to the APK by default, which renames classes; "ignore" neither reads nor writes it.
-# "--log-level error" prints the per-node errors report that the default progress level hides.
-JADX_DECOMPILE_FLAGS = ("--show-bad-code", "--no-imports", "--deobf", "--deobf-cfg-file-mode", "ignore", "--log-level", "error")
+# jadx reads <input>.jobf next to the APK by default, which renames classes. "overwrite" never reads a map and saves
+# jadx's own to the workspace, next to decompiled/ (outside the tree the analyses scan); maestroid reads its package
+# renames, jadx never does. "--log-level error" prints the per-node errors report that the default level hides.
+JADX_MAP_NAME = "jadx.jobf"
+WORKSPACE_PLACEHOLDER = "<workspace>"
+JADX_DECOMPILE_FLAGS = (
+    "--show-bad-code",
+    "--no-imports",
+    "--deobf",
+    "--deobf-cfg-file",
+    f"{WORKSPACE_PLACEHOLDER}/{JADX_MAP_NAME}",
+    "--deobf-cfg-file-mode",
+    "overwrite",
+    "--log-level",
+    "error",
+)
+
+
+def jadx_decompile_flags(workspace: Path) -> list[str]:
+    return [flag.replace(WORKSPACE_PLACEHOLDER, str(workspace)) for flag in JADX_DECOMPILE_FLAGS]
 
 
 class DecompileAnalysisSkill(Skill):
@@ -37,8 +54,10 @@ class DecompileAnalysisSkill(Skill):
         self.apk_path = apk_path
 
     def run(self, context) -> SkillResult:
-        source_root = Path(context.workspace) / "decompiled"
+        workspace = Path(context.workspace)
+        source_root = workspace / "decompiled"
         source_root.mkdir(parents=True, exist_ok=True)
+        map_path = workspace / JADX_MAP_NAME
 
         jadx_bin = self._resolve_jadx_bin()
         jadx_version = self._get_jadx_version(jadx_bin)
@@ -76,7 +95,7 @@ class DecompileAnalysisSkill(Skill):
         output = ""
         if jadx_bin is not None:
             timeout = _timeout_seconds()
-            command = [jadx_bin, *JADX_DECOMPILE_FLAGS, "-d", str(source_root), str(self.apk_path)]
+            command = [jadx_bin, *jadx_decompile_flags(workspace), "-d", str(source_root), str(self.apk_path)]
             tooling.update({"command": command, "timeout_seconds": timeout})
             try:
                 completed = subprocess.run(
@@ -93,6 +112,7 @@ class DecompileAnalysisSkill(Skill):
                 output = str(exc)
 
         source_index = self._build_source_index(source_root)
+        package_renames = _read_package_renames(map_path) if map_path.is_file() else []
         report = _parse_jadx_output(output)
         status, skill_status, notes = _classify(outcome, returncode, len(source_index), report)
         if source_index and not any(class_name_for_path(entry["file_path"]) for entry in source_index):
@@ -104,6 +124,7 @@ class DecompileAnalysisSkill(Skill):
                 "executed": status in {"executed", "executed_with_errors"},
                 "timed_out": outcome == "timed_out",
                 "java_files": len(source_index),
+                "deobf_map": {"path": str(map_path), "written": map_path.is_file(), "package_renames": len(package_renames)},
                 **report,
             }
         )
@@ -112,6 +133,7 @@ class DecompileAnalysisSkill(Skill):
             "status": status,
             "source_root": str(source_root),
             "source_index": source_index,
+            "package_renames": package_renames,
             "notes": notes,
             "tooling": {"jadx": tooling},
         }
@@ -164,6 +186,43 @@ class DecompileAnalysisSkill(Skill):
                 }
             )
         return source_index
+
+
+def _read_package_renames(map_path: Path) -> list[dict[str, str]]:
+    """Every package whose name jadx changed, as original and jadx name, sorted by original.
+
+    The map's "p <original> = <new>" lines give <new> as a new last segment or, when a parent package was renamed, the
+    full new name. Some renamed packages have no line of their own; their names come from their subpackages' lines.
+    """
+    entries = []
+    for line in map_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        parts = line.split()
+        if len(parts) == 4 and parts[0] == "p" and parts[2] == "=":
+            entries.append((parts[1], parts[3]))
+
+    prefixes: dict[str, str] = {}
+
+    def record(original: str, new: str) -> None:
+        old_segments, new_segments = original.split("."), new.split(".")
+        if len(old_segments) != len(new_segments):
+            return
+        for depth in range(1, len(old_segments) + 1):
+            prefixes.setdefault(".".join(old_segments[:depth]), ".".join(new_segments[:depth]))
+
+    def current_name(package: str) -> str:
+        segments = package.split(".")
+        for depth in range(len(segments), 0, -1):
+            prefix = ".".join(segments[:depth])
+            if prefix in prefixes:
+                return ".".join([prefixes[prefix], *segments[depth:]])
+        return package
+
+    for original, new in sorted(entry for entry in entries if "." in entry[1]):
+        record(original, new)
+    for original, new in sorted((entry for entry in entries if "." not in entry[1]), key=lambda entry: (entry[0].count("."), entry[0])):
+        parent = original.rpartition(".")[0]
+        record(original, f"{current_name(parent)}.{new}" if parent else new)
+    return [{"original": original, "renamed": new} for original, new in sorted(prefixes.items()) if original != new]
 
 
 def _classify(outcome: str, returncode: int | None, java_files: int, report: dict) -> tuple[str, str, str]:

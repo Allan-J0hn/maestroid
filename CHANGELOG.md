@@ -7,6 +7,7 @@ releases yet; the package version is 0.1.0.
 ## [Unreleased]
 
 ### Added
+- The decompile payload lists the packages jadx renamed (`package_renames`: original and jadx name, sorted), read from the deobfuscation map jadx now saves to `<workspace>/jadx.jobf`; `tooling.jadx.deobf_map` records its path and the number of renames.
 - `maestroid.android` package for binary manifest analysis: aapt and aapt2 parsers that bind framework attributes by resource ID (obfuscated manifests parse like clean ones), typed resource values, resolution of `@bool`, `@string` and `@xml` references across device configurations, and PackageManager semantics (relative class names, permission inheritance, provider read/write permissions, the API 31 `android:exported` rule, the legacy provider default, decoded `protectionLevel`).
 - Manifest fixtures built and dumped with real aapt and aapt2 (`scripts/build_manifest_fixtures.py`), including an obfuscated variant, and a framework attribute table generated from the Android SDK (`scripts/generate_framework_attrs.py`).
 - Exposure-class severity for `MST-EXPORT-001` (provider, browsable deep link, no intent filter, service, receiver, launcher, disabled), defined in the rule family's `exposure_policy`.
@@ -21,6 +22,7 @@ releases yet; the package version is 0.1.0.
 - `run_manifest.json` records `dataflow_enabled` next to `strict_tools`, and `attack_surface.application` records `allow_backup` and `allow_backup_reason`. The test-app checker requires `dataflow_enabled` and refuses output files that do not match the digests in `run_manifest.json`.
 
 ### Changed
+- jadx runs with `--deobf-cfg-file <workspace>/jadx.jobf --deobf-cfg-file-mode overwrite` instead of `--deobf-cfg-file-mode ignore`: it still never reads a map (a `.jobf` next to the APK is ignored) and now saves its own to the workspace. Decompiled output is unchanged apart from jadx's run-to-run variance. `run_manifest.json` and the test-app checker write the workspace as `<workspace>` in the recorded flags.
 - The library prefix list for ownership attribution moved from code into the versioned data file `rules/ownership/library-prefixes-v1.json` (same 10 prefixes), validated on load (sorted, unique, ending in `.`). Its version and sha256 are recorded in the secrets-scan and dataflow-analysis tooling in `run_manifest.json`. One `OwnershipContext` built per run is shared by the detectors, dataflow analysis and the report; attribution itself is unchanged.
 - Dataflow analysis keeps flows in code of unknown ownership, ranked after first-party flows, instead of dropping them whenever a first-party flow exists. Third-party flows are still dropped when any other flow exists. The test app's `SharedIntentLogger` flow is now reported (known gap `dataflow-ownership-probe` closed).
 - The generated rule pack is version 1.1.0 (`crypto-randomness` and `storage-secrets` families 1.1.0). The test-app checker tells several findings of one rule in one class apart by their markers.

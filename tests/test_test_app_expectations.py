@@ -356,11 +356,12 @@ def test_checker_reports_a_fixed_pipeline_issue() -> None:
 def test_checker_fails_on_other_jadx_flags() -> None:
     findings_doc, manifest = _scan()
     jadx = manifest["tooling"]["skill_payloads"]["decompile-analysis"]["jadx"]
-    jadx["command"] = [item for item in jadx["command"] if item not in {"--deobf-cfg-file-mode", "ignore"}]
+    jadx["command"] = [item for item in jadx["command"] if item not in {"--deobf-cfg-file-mode", "overwrite"}]
     errors, _ = _check(findings_doc, manifest)
     assert errors == [
-        "decompile: executed jadx flags ['--show-bad-code', '--no-imports', '--deobf', '--log-level', 'error'], "
-        "expected ['--show-bad-code', '--no-imports', '--deobf', '--deobf-cfg-file-mode', 'ignore', '--log-level', 'error']"
+        "decompile: executed jadx flags ['--show-bad-code', '--no-imports', '--deobf', '--deobf-cfg-file', "
+        "'<workspace>/jadx.jobf', '--log-level', 'error'], expected ['--show-bad-code', '--no-imports', '--deobf', "
+        "'--deobf-cfg-file', '<workspace>/jadx.jobf', '--deobf-cfg-file-mode', 'overwrite', '--log-level', 'error']"
     ]
 
 
