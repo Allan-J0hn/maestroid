@@ -254,7 +254,7 @@ def test_dataflow_profile_rejects_legacy_third_party_prefixes(tmp_path: Path) ->
     message = str(excinfo.value)
     assert str(profile_path) in message
     assert "'third_party_prefixes' is no longer supported" in message
-    assert "DEFAULT_THIRD_PARTY_PREFIXES" in message
+    assert "rules/ownership/library-prefixes-v1.json" in message
 
 
 def test_dataflow_analysis_uses_custom_profile(tmp_path: Path) -> None:

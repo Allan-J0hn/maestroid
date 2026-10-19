@@ -5,7 +5,7 @@ from typing import cast
 
 from maestroid.analysis.code_index import CodeIndex, build_code_index
 from maestroid.analysis.manifest_graph import ManifestGraph, build_manifest_graph
-from maestroid.analysis.ownership import OwnershipIndex, build_ownership_index
+from maestroid.analysis.ownership import OwnershipContext, OwnershipIndex, build_ownership_index
 from maestroid.analysis.text_inventory import TextInventory, build_text_inventory
 from maestroid.models import DecompileAnalysisPayload, ManifestAnalysisPayload, RunContext
 
@@ -30,7 +30,7 @@ class AnalysisBundle:
         code_index = build_code_index(decompile_payload)
         text_inventory = build_text_inventory(decompile_payload)
         manifest_graph = build_manifest_graph(manifest_payload)
-        ownership_index = build_ownership_index(code_index, app_package)
+        ownership_index = build_ownership_index(code_index, OwnershipContext.from_payloads(context.payloads))
         return cls(
             run_id=context.run_id,
             apk_sha256=context.apk_sha256,

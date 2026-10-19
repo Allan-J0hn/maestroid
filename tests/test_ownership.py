@@ -3,7 +3,21 @@ from __future__ import annotations
 import pytest
 
 from maestroid.analysis.code_index import CodeFile, CodeIndex
-from maestroid.analysis.ownership import attribute_class, build_ownership_index
+import hashlib
+import json
+from pathlib import Path
+
+from maestroid.analysis.bundle import AnalysisBundle
+from maestroid.analysis.ownership import (
+    LIBRARY_LIST_PATH,
+    OwnershipContext,
+    attribute_class,
+    build_ownership_index,
+    default_library_list,
+    load_library_list,
+)
+from maestroid.models import RunContext
+from maestroid.skills.dataflow_analysis import DataflowAnalysisSkill
 
 
 @pytest.mark.parametrize(
@@ -32,8 +46,68 @@ def test_index_lookup_matches_attribute_class_for_indexed_and_unindexed_names() 
         CodeFile(file_path=f"sources/{name.replace('.', '/')}.java", class_name=name, language="java")
         for name in ("com.example.app.Main", "androidx.core.Foo", "p000.tdc")
     )
-    index = build_ownership_index(CodeIndex(source_root="/root", files=files), "com.example.app")
+    index = build_ownership_index(CodeIndex(source_root="/root", files=files), OwnershipContext.from_payloads({"apk-unpack": {"package_name": "com.example.app"}}))
 
     for name in ("com.example.app.Main", "androidx.core.Foo", "p000.tdc", "resources/res/values/strings.xml", "com.example.app.Other"):
         assert index.for_class_name(name) == attribute_class(name, "com.example.app")
     assert [attribution.package_prefix for attribution in index.attributions] == ["com.example.app", "androidx.core", "p000"]
+
+
+def test_library_list_is_the_versioned_data_file() -> None:
+    library_list = default_library_list()
+    raw = LIBRARY_LIST_PATH.read_text(encoding="utf-8")
+    assert library_list.path == "rules/ownership/library-prefixes-v1.json"
+    assert library_list.sha256 == hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    assert library_list.third_party_prefixes == tuple(json.loads(raw)["third_party_prefixes"])
+    assert library_list.provenance() == {
+        "list_id": "android-library-prefixes",
+        "version": library_list.version,
+        "sha256": library_list.sha256,
+        "path": "rules/ownership/library-prefixes-v1.json",
+    }
+
+
+@pytest.mark.parametrize(
+    ("prefixes", "message"),
+    [
+        (["com.google.", "android."], "sorted and unique"),
+        (["android.", "android."], "sorted and unique"),
+        (["android.", "scala"], "must end with '.'"),
+        ([], "non-empty list"),
+    ],
+)
+def test_library_list_rejects_malformed_prefixes(tmp_path: Path, prefixes: list[str], message: str) -> None:
+    path = tmp_path / "list.json"
+    path.write_text(json.dumps({"list_id": "x", "version": "0", "third_party_prefixes": prefixes}), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        load_library_list(path)
+
+
+def test_context_without_apk_payload_has_no_app_package() -> None:
+    context = OwnershipContext.from_payloads({})
+    assert context.app_package == ""
+    assert context.attribute("com.example.app.Main").kind == "unknown"
+    assert context.attribute("androidx.core.Foo").kind == "third_party"
+
+
+def test_bundle_and_dataflow_attribute_the_same_class_the_same_way(tmp_path: Path) -> None:
+    source_root = tmp_path / "decompiled"
+    body = ["  public void run() {", "    Intent i = getIntent();", "    Log.d(\"dbg\", i.toString());", "  }", "}"]
+    for relative, name in [("com/example/app/Main.java", "Main"), ("a/b/Obf.java", "Obf"), ("androidx/core/Lib.java", "Lib")]:
+        path = source_root / "sources" / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join([f"public class {name} {{", *body]), encoding="utf-8")
+    context = RunContext(run_id="r", apk_sha256="a" * 64, workspace=str(tmp_path), output_dir=str(tmp_path),
+                         allow_network=False, enable_dataflow=True, strict_tools=False)
+    context.payloads["apk-unpack"] = {"package_name": "com.example.app"}
+    context.payloads["decompile-analysis"] = {"source_root": str(source_root), "source_index": []}
+
+    bundle = AnalysisBundle.from_context(context)
+    dataflow = DataflowAnalysisSkill().run(context).structured_payload
+
+    dataflow_kinds = {flow["sink_location"]["class_name"]: flow["ownership"] for flow in dataflow["flows"]}
+    assert dataflow_kinds == {"com.example.app.Main": "first_party", "a.b.Obf": "unknown"}
+    for class_name, kind in dataflow_kinds.items():
+        assert bundle.ownership_index.for_class_name(class_name).kind == kind
+    assert bundle.ownership_index.for_class_name("androidx.core.Lib").kind == "third_party"
+    assert dataflow["tooling"]["ownership_library_list"] == default_library_list().provenance()

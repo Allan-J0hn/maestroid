@@ -55,7 +55,7 @@ def load_dataflow_profile(profile_id: str, profiles_dir: Path | None = None) -> 
         if "third_party_prefixes" in payload:
             raise ValueError(
                 f"dataflow profile {path}: 'third_party_prefixes' is no longer supported; ownership uses the shared "
-                "library prefix list (maestroid.analysis.ownership.DEFAULT_THIRD_PARTY_PREFIXES). Remove the key."
+                "library prefix list (rules/ownership/library-prefixes-v1.json). Remove the key."
             )
         profile_hash = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()
         return DataflowProfile(

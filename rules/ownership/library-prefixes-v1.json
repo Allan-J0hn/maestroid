@@ -1,0 +1,17 @@
+{
+  "list_id": "android-library-prefixes",
+  "version": "1.0.0",
+  "description": "Package prefixes of published third-party libraries. A class under one of these prefixes is attributed third_party, unless it is under the application ID.",
+  "third_party_prefixes": [
+    "android.",
+    "androidx.",
+    "com.facebook.",
+    "com.google.",
+    "com.squareup.",
+    "kotlin.",
+    "kotlinx.",
+    "okhttp3.",
+    "org.apache.",
+    "retrofit2."
+  ]
+}
