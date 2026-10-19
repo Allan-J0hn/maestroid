@@ -103,7 +103,7 @@ Because the package is installed in editable mode, most Python source edits do n
 
 CI runs the full pytest suite on Python 3.12 and 3.15 (`.github/workflows/tests.yml`); the live aapt tests skip there.
 
-Run deterministic replay test:
+Run deterministic replay test (it compares two CLI runs on `sample.apk`, which has no decompilable code, so it does not exercise jadx; hash-seed independence of the dataflow stage is tested in `tests/test_dataflow_analysis.py`):
 
 ```bash
 make env
@@ -366,6 +366,8 @@ Interpretation guidance:
 
 - Workflow graph is explicit and versioned.
 - Skill execution is contract-based and deterministic in this scaffold.
+- Same decompiled tree and same tools give the same artifacts, whatever Python's hash seed, apart from per-run metadata: `run_id`, timestamps, the temporary workspace path, and the artifact digests in `run_manifest.json` that depend on them.
+- jadx 1.5.6 itself varies between runs on some apps: two decompilations of one APK with identical flags can differ (on one corpus app, 20 of 8,478 files differed, and still 6 with `-j 1`; a constant is inlined in one run and kept in a local in the other). The CLI decompiles afresh on every run, so two runs of one APK can differ wherever jadx's output differs.
 - LLM stage is constrained: dedup/triage/confidence/remediation only.
 - No new findings can be created by LLM reasoning.
 - Pipeline ends in review-required state before disclosure.

@@ -39,7 +39,7 @@ CI (`.github/workflows/`) runs the contract validators, a strict container scan 
 
 ## Working agreements
 
-- Keep the pipeline deterministic: same APK and tools, same artifacts. Sort outputs, avoid timestamps and wall-clock values in payloads.
+- Keep the pipeline deterministic: same decompiled tree and same tools, same artifacts apart from per-run metadata (`run_id`, timestamps, workspace path), whatever Python's hash seed. Sort outputs, never let set iteration order decide a result, and avoid timestamps and wall-clock values in payloads. jadx 1.5.6 itself varies between runs on some apps (on one corpus app, 20 of 8,478 files, still 6 with `-j 1`: constants inlined in one run, kept in locals in the other); the CLI decompiles afresh on every run, so two runs of one APK can differ where jadx's output differs.
 - Contract first. Before changing a skill's output, find every consumer and the contract in `src/maestroid/contracts.py` (and `models.py`); add fields rather than change existing meanings.
 - Ground format and semantics decisions in real tool output. Test fixtures that imitate aapt, aapt2 or jadx output must be produced by those tools (see `scripts/build_manifest_fixtures.py`); do not hand-write tool output.
 - Validate behavior changes on real APKs, not only unit tests, and report measured effects. Never commit third-party APKs, decompiled code or dumps from them.

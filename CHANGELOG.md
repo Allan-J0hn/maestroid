@@ -29,6 +29,7 @@ releases yet; the package version is 0.1.0.
 - Reports list findings by priority and show each finding's location and remediation.
 
 ### Fixed
+- Dataflow results depended on Python's hash seed. Tainted variables were looked up in set order, which chose the reported `taint_chain` when two variables carried the same source line, and the source an assignment inherited when they carried different sources. Flow sources, finding IDs and flow counts could therefore change between runs on the same decompiled tree. On five corpus APKs only `taint_chain` changed (8 of 337 dataflow findings).
 - Decompiled classes were named `sources.com.example.Foo` instead of `com.example.Foo`, so the detectors and the report attributed every class `unknown` (dataflow analysis stripped the prefix itself). With real names, first-party API-misuse findings keep their full confidence, the APK overview lists the manifest components backed by decompiled code, and code findings in exported components without a permission get the `attack_surface:exported_component` exploitability factor.
 - Distinct exported-component findings were collapsed into one by the rule engine and triage deduplication keys.
 - Manifest booleans, integers and flags were misread from real aapt output, and `<queries>` was read from the wrong element.

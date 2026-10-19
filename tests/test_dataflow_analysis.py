@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import os
+import subprocess
+import sys
 
 import pytest
 
@@ -623,3 +626,111 @@ def test_dataflow_analysis_analyzes_static_initializers(tmp_path: Path) -> None:
     flows = DataflowAnalysisSkill().run(_make_context(tmp_path, source_root)).structured_payload["flows"]
 
     assert [(flow["source"], flow["sink"]) for flow in flows] == [("external_storage", "logs")]
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+# Runs the skill in a fresh interpreter so PYTHONHASHSEED takes effect.
+_DATAFLOW_IN_SUBPROCESS = """
+import json, sys
+from maestroid.models import RunContext
+from maestroid.skills.dataflow_analysis import DataflowAnalysisSkill
+context = RunContext(run_id="run-test", apk_sha256="a" * 64, workspace=sys.argv[1], output_dir=sys.argv[1],
+                     allow_network=False, enable_dataflow=True, strict_tools=False)
+context.payloads["decompile-analysis"] = {"source_root": sys.argv[1]}
+context.payloads["apk-unpack"] = {"package_name": "com.example"}
+print(json.dumps(DataflowAnalysisSkill().run(context).structured_payload, sort_keys=True))
+"""
+
+_HASH_SEED_CASES = {
+    # d8 and d9 are both tainted from line 5, so lines 10 and 11 each see two candidate taints for one source.
+    "same-source-tie": (
+        [
+            "public class Calc {",
+            "    public final void compute() {",
+            "        double d5 = java.lang.Double.parseDouble(this.f1.getText().toString()) * 12.0d;",
+            "        double d6 = 0.0d;",
+            "        for (int i6 = 1; i6 <= 15; i6++) {",
+            "            double d8 = d6 + d5;",
+            "            double d9 = (8.0d * d8) / 100.0d;",
+            "            d6 = d8 + d9;",
+            '            android.util.Log.e("tag", "" + d9 + ", " + d6);',
+            "        }",
+            "    }",
+            "}",
+        ],
+        [("user_input", "logs")],
+    ),
+    # x inherits one of two sources; set order used to decide which, and with it the flow's source and ID.
+    "two-source-assignment": (
+        [
+            "public class Two {",
+            "    public final void run() {",
+            "        String zz = this.f1.getText().toString();",
+            '        String aa = getIntent().getStringExtra("k");',
+            "        String x = zz + aa;",
+            '        android.util.Log.e("t", x);',
+            "    }",
+            "}",
+        ],
+        [("intent", "logs")],
+    ),
+    # Same, with zz also at the sink: set order used to decide whether one or two flows were reported.
+    "two-source-sink": (
+        [
+            "public class Two {",
+            "    public final void run() {",
+            "        String zz = this.f1.getText().toString();",
+            '        String aa = getIntent().getStringExtra("k");',
+            "        String x = zz + aa;",
+            '        android.util.Log.e("t", x + zz);',
+            "    }",
+            "}",
+        ],
+        [("intent", "logs"), ("user_input", "logs")],
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_HASH_SEED_CASES))
+def test_dataflow_output_does_not_depend_on_hash_seed(tmp_path: Path, case: str) -> None:
+    lines, expected_flows = _HASH_SEED_CASES[case]
+    source_root = tmp_path / "decompiled"
+    source_file = source_root / "sources" / "com" / "example" / f"{lines[0].split()[2]}.java"
+    source_file.parent.mkdir(parents=True, exist_ok=True)
+    source_file.write_text("\n".join(lines), encoding="utf-8")
+
+    env = {**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")}
+    outputs = set()
+    # Seeds 0-7 produced different outputs for each case while set iteration order decided ties (CPython 3.12).
+    for seed in range(8):
+        completed = subprocess.run(
+            [sys.executable, "-c", _DATAFLOW_IN_SUBPROCESS, str(source_root)],
+            env={**env, "PYTHONHASHSEED": str(seed)},
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stderr
+        outputs.add(completed.stdout)
+
+    assert len(outputs) == 1
+    flows = json.loads(outputs.pop())["flows"]
+    assert sorted((flow["source"], flow["sink"]) for flow in flows) == expected_flows
+
+
+def test_resolve_tainted_sources_ignores_identifier_order() -> None:
+    skill = DataflowAnalysisSkill()
+    tainted_vars = {
+        "d8": {"source": "user_input", "line": 5, "chain": ["source:user_input@5", "assign:d8@8"]},
+        "d9": {"source": "user_input", "line": 5, "chain": ["source:user_input@5", "assign:d9@9"]},
+        "aa": {"source": "intent", "line": 4, "chain": ["source:intent@4", "assign:aa@4"]},
+        "zz": {"source": "user_input", "line": 3, "chain": ["source:user_input@3", "assign:zz@3"]},
+    }
+    # Two sources (zz, aa), and a tie within one source (d8, d9).
+    for names in (["d9", "zz", "d8", "aa"], ["d9", "d8"]):
+        forward = skill._resolve_tainted_sources(names, tainted_vars, {})
+        backward = skill._resolve_tainted_sources(list(reversed(names)), tainted_vars, {})
+        assert list(forward.items()) == list(backward.items())

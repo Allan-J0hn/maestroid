@@ -491,7 +491,9 @@ class DataflowAnalysisSkill(Skill):
 
     def _resolve_tainted_sources(self, identifiers: set[str], tainted_vars: dict[str, dict[str, object]], field_taints: dict[str, dict[str, object]]) -> dict[str, dict[str, object]]:
         linked: dict[str, dict[str, object]] = {}
-        for identifier in identifiers:
+        # Sorted, not set order: the first identifier wins a tie on source line, and the order of `linked`
+        # decides which source an assignment inherits (callers take the first entry).
+        for identifier in sorted(identifiers):
             source_info = tainted_vars.get(identifier) or field_taints.get(identifier)
             if source_info is None:
                 continue
