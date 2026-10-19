@@ -117,11 +117,12 @@
   "third_party_findings": [],
   "dataflow": {
     "expected_flows": [
-      {"rule_id": "MST-DATAFLOW-001", "class_name": "com.maestroid.testapp.ShareTargetActivity", "method_name": "onCreate", "source": "intent", "sink": "logs", "count": 1, "ground_truth": "tp", "jadx_line": "android.util.Log.d(\"MaestroidFixture\", \"shared note=\" + getIntent().getStringExtra(\"android.intent.extra.TEXT\"));", "note": "jadx inlines the local, so source and sink are on one line. Severity is not asserted: it follows confidence, which depends on ownership."}
+      {"rule_id": "MST-DATAFLOW-001", "class_name": "com.maestroid.testapp.ShareTargetActivity", "method_name": "onCreate", "source": "intent", "sink": "logs", "count": 1, "ground_truth": "tp", "jadx_line": "android.util.Log.d(\"MaestroidFixture\", \"shared note=\" + getIntent().getStringExtra(\"android.intent.extra.TEXT\"));", "note": "jadx inlines the local, so source and sink are on one line. Severity is not asserted: it follows confidence, which depends on ownership."},
+      {"rule_id": "MST-DATAFLOW-001", "class_name": "org.maestroidfixture.shared.SharedIntentLogger", "method_name": "logReferrer", "source": "intent", "sink": "logs", "count": 1, "ground_truth": "tp", "jadx_line": "android.util.Log.d(\"MaestroidFixture\", \"shared referrer=\" + intent.getStringExtra(\"maestroid_referrer\"));", "note": "First-party package outside the application ID. Ownership attributes it 'unknown'; unknown flows are kept, after first-party ones."}
     ],
     "first_party_packages": ["com.maestroid.testapp", "org.maestroidfixture.shared"],
     "raw_flows_observed": 2,
-    "raw_flows_note": "Before _prioritize_flows: ShareTargetActivity (first_party, kept) and SharedIntentLogger (unknown, dropped because a first-party flow exists). See known gap dataflow-ownership-probe."
+    "raw_flows_note": "Before _prioritize_flows: ShareTargetActivity (first_party) and SharedIntentLogger (unknown). Both are kept, unknown after first-party; only third-party flows are dropped when another flow exists."
   },
   "negative_controls": [
     {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.InternalActivity", "reason": "android:exported=\"false\" overrides its intent filter"},
@@ -172,23 +173,12 @@
       "jadx_line": "<string name=\"fixture_api_key\">MAESTROID-FAKE-RESOURCE-KEY-0000</string>",
       "reason": "The secrets regex needs the keyword followed by [:=] and a quoted value; a string resource keyed by name has neither.",
       "follow_up": "secrets detector support for resource strings (separate task)"
-    },
-    {
-      "id": "dataflow-ownership-probe",
-      "rule_id": "MST-DATAFLOW-001",
-      "class_name": "org.maestroidfixture.shared.SharedIntentLogger",
-      "source": "intent",
-      "sink": "logs",
-      "planted": "intent.getStringExtra(\"maestroid_referrer\") logged in SharedIntentLogger.logReferrer",
-      "jadx_line": "android.util.Log.d(\"MaestroidFixture\", \"shared referrer=\" + intent.getStringExtra(\"maestroid_referrer\"));",
-      "reason": "Detected as a raw flow, but dataflow ownership knows only the application ID, so org.maestroidfixture.shared is 'unknown' and _prioritize_flows drops the flow because a first-party flow exists.",
-      "follow_up": "expected to flip when ownership attribution covers first-party packages outside the application ID (ownership work)"
     }
   ],
   "pipeline_known_issues": [],
   "summary": {
     "note": "Observed totals, for reference. The checker does not compare them: the dataflow finding's severity depends on ownership.",
-    "with_dataflow": {"total_findings": 19, "by_severity": {"critical": 0, "high": 7, "medium": 7, "low": 3, "info": 2}},
+    "with_dataflow": {"total_findings": 20, "by_severity": {"critical": 0, "high": 8, "medium": 7, "low": 3, "info": 2}},
     "without_dataflow": {"total_findings": 18, "by_severity": {"critical": 0, "high": 6, "medium": 7, "low": 3, "info": 2}}
   },
   "source_tree_sha256": "e7712cd5a76fb6d9cb16670a28403ed6a69b1ff5b04bff2eefa921ad5f4f3143",

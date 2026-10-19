@@ -284,7 +284,6 @@ def test_checker_fails_on_an_extra_first_party_flow_and_warns_on_a_third_party_f
     _add(findings_doc, _flow("org.maestroidfixture.shared.SharedIntentLogger"))
     errors, _ = _check(findings_doc, manifest)
     assert errors == [
-        "known gap now detected, update expectations: dataflow-ownership-probe (MST-DATAFLOW-001)",
         "unexpected first-party flow: intent -> logs in org.maestroidfixture.shared.SharedIntentLogger (1 more than expected)",
     ]
 
@@ -297,7 +296,11 @@ def test_checker_fails_on_an_extra_first_party_flow_and_warns_on_a_third_party_f
 
 def test_checker_fails_on_a_missing_flow() -> None:
     findings_doc, manifest = _scan()
-    findings_doc["findings"] = [item for item in findings_doc["findings"] if item["detector"]["rule_id"] != checker.DATAFLOW_RULE]
+    missing = "com.maestroid.testapp.ShareTargetActivity"
+    findings_doc["findings"] = [
+        item for item in findings_doc["findings"]
+        if not (item["detector"]["rule_id"] == checker.DATAFLOW_RULE and item["location"]["class_name"] == missing)
+    ]
     findings_doc["summary"]["total_findings"] -= 1
     errors, _ = _check(findings_doc, manifest)
     assert errors == ["missing flow: intent -> logs in com.maestroid.testapp.ShareTargetActivity (expected 1, found 0)"]
