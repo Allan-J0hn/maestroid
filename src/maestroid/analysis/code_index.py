@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from maestroid.analysis.java_source import extract_methods
+from maestroid.analysis.source_layout import display_name_for_path
 from maestroid.models import DecompileAnalysisPayload
 
 
@@ -94,11 +95,11 @@ def _source_entries(payload: DecompileAnalysisPayload) -> list[dict[str, Any]]:
     for file_path in sorted(source_root.rglob("*")):
         if not file_path.is_file() or file_path.suffix not in {".java", ".kt"}:
             continue
-        relative_path = str(file_path.relative_to(source_root))
+        relative = file_path.relative_to(source_root)
         fallback_entries.append(
             {
-                "class_name": ".".join(file_path.relative_to(source_root).with_suffix("").parts),
-                "file_path": relative_path,
+                "class_name": display_name_for_path(relative),
+                "file_path": str(relative),
             }
         )
     return fallback_entries

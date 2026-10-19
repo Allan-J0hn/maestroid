@@ -172,7 +172,8 @@ def _validate_case_shape(case: Any, case_index: int, warnings: list[str]) -> dic
 def _build_context(case: dict[str, Any], fixture_root: Path) -> RunContext:
     apk = case.get("apk", {}) if isinstance(case.get("apk", {}), dict) else {}
     manifest = case.get("manifest", {}) if isinstance(case.get("manifest", {}), dict) else {}
-    source_root = fixture_root / "sources"
+    # Fixtures use jadx's output layout: the root holds sources/ (and resources/), as in a real run.
+    source_root = fixture_root
 
     context = RunContext(
         run_id=f"detector-benchmark-{case['id']}",

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import cast
 
 from maestroid.analysis import AnalysisBundle
+from maestroid.analysis.source_layout import display_name_for_path
 from maestroid.detectors import DetectorFamily, DetectorRuntime, build_secrets_registry
 from maestroid.detectors.contracts import SecretPatternMatch
 from maestroid.models import SecretMatch, SecretsScanPayload, SkillResult
@@ -263,7 +264,7 @@ class SecretsScanSkill(Skill):
         confidence = self._normalize_confidence(item.get("confidence"))
         severity = "high" if confidence >= 0.85 else "medium" if confidence >= 0.65 else "low"
 
-        class_name = ".".join(Path(rel_path).with_suffix("").parts) if rel_path != "unknown" else "unknown"
+        class_name = display_name_for_path(rel_path) if rel_path != "unknown" else "unknown"
         return {
             "title": f"Potential hardcoded secret ({secret_type})",
             "description": f"apk-obfuscan detected potential secret of type {secret_type}.",

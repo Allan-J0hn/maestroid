@@ -41,11 +41,11 @@ def _make_context(workspace: Path, source_root: Path) -> RunContext:
         "source_index": [
             {
                 "class_name": "com.example.MainActivity",
-                "file_path": "com/example/MainActivity.java",
+                "file_path": "sources/com/example/MainActivity.java",
             },
             {
                 "class_name": "com.google.analytics.AnalyticsSdk",
-                "file_path": "com/google/analytics/AnalyticsSdk.java",
+                "file_path": "sources/com/google/analytics/AnalyticsSdk.java",
             },
         ],
         "notes": "",
@@ -82,14 +82,14 @@ def _make_context(workspace: Path, source_root: Path) -> RunContext:
 
 
 def test_analysis_bundle_builds_shared_facts(tmp_path: Path) -> None:
-    source_root = tmp_path / "sources"
-    (source_root / "com" / "example").mkdir(parents=True)
-    (source_root / "com" / "google" / "analytics").mkdir(parents=True)
-    (source_root / "com" / "example" / "MainActivity.java").write_text(
+    source_root = tmp_path / "decompiled"
+    (source_root / "sources" / "com" / "example").mkdir(parents=True)
+    (source_root / "sources" / "com" / "google" / "analytics").mkdir(parents=True)
+    (source_root / "sources" / "com" / "example" / "MainActivity.java").write_text(
         "class MainActivity {}\n",
         encoding="utf-8",
     )
-    (source_root / "com" / "google" / "analytics" / "AnalyticsSdk.java").write_text(
+    (source_root / "sources" / "com" / "google" / "analytics" / "AnalyticsSdk.java").write_text(
         "class AnalyticsSdk {}\n",
         encoding="utf-8",
     )
@@ -104,7 +104,7 @@ def test_analysis_bundle_builds_shared_facts(tmp_path: Path) -> None:
 
 
 def test_manifest_graph_exposes_exported_without_permission(tmp_path: Path) -> None:
-    context = _make_context(tmp_path, tmp_path / "sources")
+    context = _make_context(tmp_path, tmp_path / "decompiled")
 
     graph = build_manifest_graph(context.payloads["manifest-analysis"])
 
@@ -113,8 +113,8 @@ def test_manifest_graph_exposes_exported_without_permission(tmp_path: Path) -> N
 
 
 def test_detector_runtime_runs_default_api_detector(tmp_path: Path) -> None:
-    source_root = tmp_path / "sources"
-    source_file = source_root / "com" / "example" / "MainActivity.java"
+    source_root = tmp_path / "decompiled"
+    source_file = source_root / "sources" / "com" / "example" / "MainActivity.java"
     source_file.parent.mkdir(parents=True)
     source_file.write_text(
         """
@@ -126,7 +126,7 @@ def test_detector_runtime_runs_default_api_detector(tmp_path: Path) -> None:
         """.strip(),
         encoding="utf-8",
     )
-    library_file = source_root / "com" / "google" / "analytics" / "AnalyticsSdk.java"
+    library_file = source_root / "sources" / "com" / "google" / "analytics" / "AnalyticsSdk.java"
     library_file.parent.mkdir(parents=True)
     library_file.write_text("class AnalyticsSdk {}\n", encoding="utf-8")
 
@@ -148,8 +148,8 @@ def test_detector_runtime_runs_default_api_detector(tmp_path: Path) -> None:
 
 
 def test_detector_runtime_emits_canonical_bridge_rule_metadata(tmp_path: Path) -> None:
-    source_root = tmp_path / "sources"
-    source_file = source_root / "com" / "google" / "analytics" / "AnalyticsSdk.java"
+    source_root = tmp_path / "decompiled"
+    source_file = source_root / "sources" / "com" / "google" / "analytics" / "AnalyticsSdk.java"
     source_file.parent.mkdir(parents=True)
     source_file.write_text(
         """
@@ -161,7 +161,7 @@ def test_detector_runtime_emits_canonical_bridge_rule_metadata(tmp_path: Path) -
         """.strip(),
         encoding="utf-8",
     )
-    main_file = source_root / "com" / "example" / "MainActivity.java"
+    main_file = source_root / "sources" / "com" / "example" / "MainActivity.java"
     main_file.parent.mkdir(parents=True)
     main_file.write_text("class MainActivity {}\n", encoding="utf-8")
 

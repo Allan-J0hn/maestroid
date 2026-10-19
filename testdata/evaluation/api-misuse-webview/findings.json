@@ -75,7 +75,7 @@
         "type": "code"
       },
       "location": {
-        "file_path": "com/example/app/WebActivity.java",
+        "file_path": "sources/com/example/app/WebActivity.java",
         "class_name": "com.example.app.WebActivity",
         "method_name": "configure",
         "line_start": 3,
@@ -163,7 +163,7 @@
         "type": "code"
       },
       "location": {
-        "file_path": "com/example/app/WebActivity.java",
+        "file_path": "sources/com/example/app/WebActivity.java",
         "class_name": "com.example.app.WebActivity",
         "method_name": "configure",
         "line_start": 4,

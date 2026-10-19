@@ -31,13 +31,13 @@ def test_dataflow_score_case_tracks_path_expectations() -> None:
                     "ownership": "first_party",
                         "path_steps_contains": ["call_return:readIntent@10"],
                     "source_location": {
-                        "file_path": "com/example/app/HelperReturn.java",
+                        "file_path": "sources/com/example/app/HelperReturn.java",
                         "class_name": "com.example.app.HelperReturn",
                         "method_name": "readIntent",
                             "line_start": 5,
                     },
                     "sink_location": {
-                        "file_path": "com/example/app/HelperReturn.java",
+                        "file_path": "sources/com/example/app/HelperReturn.java",
                         "class_name": "com.example.app.HelperReturn",
                         "method_name": "flow",
                             "line_start": 11,
@@ -78,13 +78,13 @@ def test_dataflow_score_case_tracks_unsupported_constructs() -> None:
                     "sink": "logs",
                     "ownership": "first_party",
                     "source_location": {
-                        "file_path": "com/example/app/Unsupported.java",
+                        "file_path": "sources/com/example/app/Unsupported.java",
                         "class_name": "com.example.app.Unsupported",
                         "method_name": "flow",
                         "line_start": 5,
                     },
                     "sink_location": {
-                        "file_path": "com/example/app/Unsupported.java",
+                        "file_path": "sources/com/example/app/Unsupported.java",
                         "class_name": "com.example.app.Unsupported",
                         "method_name": "flow",
                         "line_start": 7,

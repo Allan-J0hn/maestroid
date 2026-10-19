@@ -30,7 +30,7 @@
         "findings": [
           {
             "rule_id": "MST-WEBVIEW-001",
-            "file_path": "com/example/app/WebActivity.java",
+            "file_path": "sources/com/example/app/WebActivity.java",
             "class_name": "com.example.app.WebActivity",
             "line_start": 3,
             "method_name": "configure",
@@ -38,7 +38,7 @@
           },
           {
             "rule_id": "MST-WEBVIEW-002",
-            "file_path": "com/example/app/WebActivity.java",
+            "file_path": "sources/com/example/app/WebActivity.java",
             "class_name": "com.example.app.WebActivity",
             "line_start": 4,
             "method_name": "configure",

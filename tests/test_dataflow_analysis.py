@@ -3,6 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 import json
 
+import pytest
+
+from maestroid.dataflow_profiles import load_dataflow_profile
 from maestroid.models import RunContext
 from maestroid.skills.dataflow_analysis import DataflowAnalysisSkill
 
@@ -26,7 +29,7 @@ def test_dataflow_analysis_produces_flows_for_source_sink_methods(tmp_path: Path
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
 
-    source_file = source_root / "com" / "example" / "MainActivity.java"
+    source_file = source_root / "sources" / "com" / "example" / "MainActivity.java"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text(
         "\n".join(
@@ -80,7 +83,7 @@ def test_dataflow_analysis_prioritizes_first_party_paths(tmp_path: Path) -> None
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
 
-    first_party = source_root / "com" / "example" / "Feature.java"
+    first_party = source_root / "sources" / "com" / "example" / "Feature.java"
     first_party.parent.mkdir(parents=True, exist_ok=True)
     first_party.write_text(
         "\n".join(
@@ -96,7 +99,7 @@ def test_dataflow_analysis_prioritizes_first_party_paths(tmp_path: Path) -> None
         encoding="utf-8",
     )
 
-    third_party = source_root / "android" / "support" / "v4" / "Noise.java"
+    third_party = source_root / "sources" / "android" / "support" / "v4" / "Noise.java"
     third_party.parent.mkdir(parents=True, exist_ok=True)
     third_party.write_text(
         "\n".join(
@@ -125,7 +128,7 @@ def test_dataflow_analysis_prioritizes_first_party_paths(tmp_path: Path) -> None
     assert result.structured_payload["coverage"]["first_party_candidate_flows"] >= len(flows)
 
 
-def test_dataflow_analysis_first_party_matching_handles_sources_prefix(tmp_path: Path) -> None:
+def test_dataflow_analysis_names_classes_relative_to_jadx_sources_dir(tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
 
@@ -167,7 +170,8 @@ def test_dataflow_analysis_first_party_matching_handles_sources_prefix(tmp_path:
 
     flows = result.structured_payload["flows"]
     assert flows
-    assert all("sources.com.example." in flow["path_summary"] for flow in flows)
+    assert all(flow["path_summary"].startswith("com.example.Feature.upload [sources/com/example/Feature.java:") for flow in flows)
+    assert all(flow["sink_location"]["class_name"] == "com.example.Feature" for flow in flows)
     assert all(flow["ownership"] == "first_party" for flow in flows)
 
 
@@ -175,7 +179,7 @@ def test_dataflow_analysis_tracks_assignment_propagation(tmp_path: Path) -> None
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
 
-    source_file = source_root / "com" / "example" / "Propagation.java"
+    source_file = source_root / "sources" / "com" / "example" / "Propagation.java"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text(
         "\n".join(
@@ -199,6 +203,32 @@ def test_dataflow_analysis_tracks_assignment_propagation(tmp_path: Path) -> None
     assert any("assign:payload@" in "|".join(flow.get("taint_chain", [])) for flow in flows)
 
 
+def test_dataflow_profile_rejects_legacy_third_party_prefixes(tmp_path: Path) -> None:
+    profiles_dir = tmp_path / "profiles"
+    profiles_dir.mkdir()
+    profile_path = profiles_dir / "legacy-profile.json"
+    profile_path.write_text(
+        json.dumps(
+            {
+                "profile_id": "legacy",
+                "version": "1.0.0",
+                "third_party_prefixes": ["android."],
+                "sources": [{"id": "intent", "pattern": "getIntent\\("}],
+                "sinks": [{"id": "logs", "pattern": "Log\\.d\\("}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError) as excinfo:
+        load_dataflow_profile("legacy", profiles_dir)
+
+    message = str(excinfo.value)
+    assert str(profile_path) in message
+    assert "'third_party_prefixes' is no longer supported" in message
+    assert "DEFAULT_THIRD_PARTY_PREFIXES" in message
+
+
 def test_dataflow_analysis_uses_custom_profile(tmp_path: Path) -> None:
     profiles_dir = tmp_path / "profiles"
     profiles_dir.mkdir(parents=True, exist_ok=True)
@@ -208,7 +238,6 @@ def test_dataflow_analysis_uses_custom_profile(tmp_path: Path) -> None:
                 "profile_id": "custom-lab",
                 "version": "9.9.9",
                 "description": "Custom profile",
-                "third_party_prefixes": ["android."],
                 "limitations": ["custom profile"],
                 "sources": [
                     {
@@ -233,7 +262,7 @@ def test_dataflow_analysis_uses_custom_profile(tmp_path: Path) -> None:
 
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
-    source_file = source_root / "com" / "example" / "MainActivity.java"
+    source_file = source_root / "sources" / "com" / "example" / "MainActivity.java"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text(
         "\n".join(
@@ -263,7 +292,7 @@ def test_dataflow_analysis_propagates_through_helper_return(tmp_path: Path) -> N
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
 
-    source_file = source_root / "com" / "example" / "HelperReturn.java"
+    source_file = source_root / "sources" / "com" / "example" / "HelperReturn.java"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text(
         "\n".join(
@@ -295,7 +324,7 @@ def test_dataflow_analysis_propagates_arguments_into_helper_sink(tmp_path: Path)
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
 
-    source_file = source_root / "com" / "example" / "HelperSink.java"
+    source_file = source_root / "sources" / "com" / "example" / "HelperSink.java"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text(
         "\n".join(
@@ -327,7 +356,7 @@ def test_dataflow_analysis_propagates_fields_across_methods(tmp_path: Path) -> N
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
 
-    source_file = source_root / "com" / "example" / "FieldFlow.java"
+    source_file = source_root / "sources" / "com" / "example" / "FieldFlow.java"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text(
         "\n".join(
@@ -358,7 +387,7 @@ def test_dataflow_analysis_suppresses_barrier_sanitized_flows(tmp_path: Path) ->
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
 
-    source_file = source_root / "com" / "example" / "Sanitized.java"
+    source_file = source_root / "sources" / "com" / "example" / "Sanitized.java"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text(
         "\n".join(
@@ -384,7 +413,7 @@ def test_dataflow_analysis_tracks_unsupported_constructs(tmp_path: Path) -> None
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
 
-    source_file = source_root / "com" / "example" / "Unsupported.java"
+    source_file = source_root / "sources" / "com" / "example" / "Unsupported.java"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text(
         "\n".join(
@@ -413,7 +442,7 @@ def test_dataflow_analysis_respects_method_boundaries(tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
 
-    source_file = source_root / "com" / "example" / "Boundary.java"
+    source_file = source_root / "sources" / "com" / "example" / "Boundary.java"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text(
         "\n".join(
@@ -437,7 +466,7 @@ def test_dataflow_analysis_respects_method_boundaries(tmp_path: Path) -> None:
 
 def test_dataflow_analysis_survives_jadx_bad_code_assignment(tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
-    source_file = source_root / "p182k2" / "C4848H.java"
+    source_file = source_root / "sources" / "p182k2" / "C4848H.java"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     # Verbatim `--show-bad-code` output from jadx 1.5.6: a declaration whose variable name is empty.
     source_file.write_text(
@@ -475,7 +504,7 @@ def test_dataflow_analysis_skips_unnamed_parameters_in_bad_code() -> None:
 
 def _write_source(tmp_path: Path, relative: str, lines: list[str]) -> Path:
     source_root = tmp_path / "decompiled"
-    source_file = source_root / relative
+    source_file = source_root / "sources" / relative
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text("\n".join(lines), encoding="utf-8")
     return source_root
@@ -566,7 +595,7 @@ def test_dataflow_analysis_ignores_braces_and_keywords_in_literals_and_comments(
         ],
     )
     skill = DataflowAnalysisSkill()
-    lines = (source_root / "com" / "example" / "Payloads.java").read_text(encoding="utf-8").splitlines()
+    lines = (source_root / "sources" / "com" / "example" / "Payloads.java").read_text(encoding="utf-8").splitlines()
 
     assert [(method["name"], method["start"], method["end"]) for method in skill._extract_method_blocks(lines)] == [
         ("template", 2, 8),

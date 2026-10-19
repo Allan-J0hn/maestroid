@@ -25,7 +25,7 @@ def _make_context(workspace: Path, source_root: Path) -> RunContext:
 def test_secrets_scan_obfuscan_enrichment(monkeypatch, tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
-    code_file = source_root / "com" / "example" / "Secret.java"
+    code_file = source_root / "sources" / "com" / "example" / "Secret.java"
     code_file.parent.mkdir(parents=True, exist_ok=True)
     code_file.write_text('String token = "AKIAABCDEFGHIJKLMNOP";\n', encoding="utf-8")
 
@@ -36,12 +36,19 @@ def test_secrets_scan_obfuscan_enrichment(monkeypatch, tmp_path: Path) -> None:
                 {
                     "results": [
                         {
-                            "file": "com/example/Secret.java",
+                            "file": "sources/com/example/Secret.java",
                             "line": 1,
                             "type": "aws_access_key",
                             "match": "AKIAABCDEFGHIJKLMNOP",
                             "confidence": "high",
-                        }
+                        },
+                        {
+                            "file": "resources/res/values/strings.xml",
+                            "line": 3,
+                            "type": "aws_access_key",
+                            "match": "AKIAQRSTUVWXYZABCDEF",
+                            "confidence": "high",
+                        },
                     ]
                 }
             )
@@ -56,7 +63,12 @@ def test_secrets_scan_obfuscan_enrichment(monkeypatch, tmp_path: Path) -> None:
     assert result.status == "success"
     matches = result.structured_payload["matches"]
     assert matches
-    assert any(match["rule_id"] == "OBS-SECRET-AWS_ACCESS_KEY" for match in matches)
+    assert {
+        match["file_path"]: match["class_name"] for match in matches if match["rule_id"] == "OBS-SECRET-AWS_ACCESS_KEY"
+    } == {
+        "sources/com/example/Secret.java": "com.example.Secret",
+        "resources/res/values/strings.xml": "resources/res/values/strings.xml",
+    }
     tooling = result.structured_payload.get("tooling", {}).get("obfuscan", {})
     assert tooling.get("executed") is True
     assert tooling.get("status") == "success"
@@ -65,7 +77,7 @@ def test_secrets_scan_obfuscan_enrichment(monkeypatch, tmp_path: Path) -> None:
 def test_secrets_scan_obfuscan_missing_binary_is_non_fatal(monkeypatch, tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
-    code_file = source_root / "com" / "example" / "Secret.java"
+    code_file = source_root / "sources" / "com" / "example" / "Secret.java"
     code_file.parent.mkdir(parents=True, exist_ok=True)
     code_file.write_text('String token = "foo";\n', encoding="utf-8")
 
@@ -82,7 +94,7 @@ def test_secrets_scan_obfuscan_missing_binary_is_non_fatal(monkeypatch, tmp_path
 def test_secrets_scan_prefers_python_module_over_cli(monkeypatch, tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
-    code_file = source_root / "com" / "example" / "Secret.java"
+    code_file = source_root / "sources" / "com" / "example" / "Secret.java"
     code_file.parent.mkdir(parents=True, exist_ok=True)
     code_file.write_text('String token = "AKIAABCDEFGHIJKLMNOP";\n', encoding="utf-8")
 
@@ -96,7 +108,7 @@ def test_secrets_scan_prefers_python_module_over_cli(monkeypatch, tmp_path: Path
             return {
                 "results": [
                     {
-                        "file": "com/example/Secret.java",
+                        "file": "sources/com/example/Secret.java",
                         "line": 1,
                         "type": "api_key",
                         "match": "AKIAABCDEFGHIJKLMNOP",

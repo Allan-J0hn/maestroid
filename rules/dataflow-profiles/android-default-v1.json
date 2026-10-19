@@ -1,19 +1,7 @@
 {
   "profile_id": "android-default",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Deterministic Android-default dataflow source and sink profile for method-scoped static correlation.",
-  "third_party_prefixes": [
-    "android.",
-    "androidx.",
-    "kotlin.",
-    "kotlinx.",
-    "com.google.",
-    "com.facebook.",
-    "com.squareup.",
-    "okhttp3.",
-    "retrofit2.",
-    "org.apache."
-  ],
   "limitations": [
     "Propagation is deterministic and currently bounded to method-local analysis with assignment tracking.",
     "Cross-method, reflection-heavy, and native-code flows are not modeled in this profile.",

@@ -29,7 +29,7 @@ def test_detector_score_case_computes_expected_metrics() -> None:
             "matches": [
                 {
                     "rule_id": "MST-WEBVIEW-001",
-                    "file_path": "com/example/app/WebActivity.java",
+                    "file_path": "sources/com/example/app/WebActivity.java",
                     "class_name": "com.example.app.WebActivity",
                     "line_start": 3,
                     "ownership": "first_party",
@@ -37,7 +37,7 @@ def test_detector_score_case_computes_expected_metrics() -> None:
                 },
                 {
                     "rule_id": "MST-WEBVIEW-002",
-                    "file_path": "com/example/app/WebActivity.java",
+                    "file_path": "sources/com/example/app/WebActivity.java",
                     "class_name": "com.example.app.WebActivity",
                     "line_start": 4,
                     "ownership": "first_party",
@@ -116,7 +116,7 @@ def test_detector_score_case_warns_on_severity_mismatch() -> None:
             "matches": [
                 {
                     "rule_id": "MST-WEBVIEW-001",
-                    "file_path": "com/example/app/WebActivity.java",
+                    "file_path": "sources/com/example/app/WebActivity.java",
                     "class_name": "com.example.app.WebActivity",
                     "line_start": 3,
                     "severity": "critical",
@@ -167,7 +167,7 @@ def test_detector_score_case_supports_api_misuse_benchmarks() -> None:
             "matches": [
                 {
                     "rule_id": "MST-WEBVIEW-001",
-                    "file_path": "com/example/app/WebActivity.java",
+                    "file_path": "sources/com/example/app/WebActivity.java",
                     "class_name": "com.example.app.WebActivity",
                     "line_start": 3,
                     "ownership": "first_party",
@@ -178,7 +178,7 @@ def test_detector_score_case_supports_api_misuse_benchmarks() -> None:
                 },
                 {
                     "rule_id": "MST-WEBVIEW-002",
-                    "file_path": "com/example/app/WebActivity.java",
+                    "file_path": "sources/com/example/app/WebActivity.java",
                     "class_name": "com.example.app.WebActivity",
                     "line_start": 4,
                     "ownership": "first_party",
@@ -223,7 +223,7 @@ def test_detector_score_case_warns_on_api_misuse_contract_mismatch() -> None:
             "matches": [
                 {
                     "rule_id": "MST-WEBVIEW-001",
-                    "file_path": "com/example/app/WebActivity.java",
+                    "file_path": "sources/com/example/app/WebActivity.java",
                     "class_name": "com.example.app.WebActivity",
                     "line_start": 3,
                     "method_name": "wrongMethod",

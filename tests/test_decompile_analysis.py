@@ -39,6 +39,11 @@ case "$FAKE_JADX_MODE" in
     printf 'ERROR - Process error:\n'; exit 1 ;;
   slow)
     write_sources; sleep 5; exit 0 ;;
+  mixed)
+    write_sources; mkdir -p "$out/resources/x"; echo "class Shipped {}" > "$out/resources/x/Shipped.java"; exit 0 ;;
+  flat)
+    # Not jadx 1.5.6 output: a layout without sources/, to exercise the layout note.
+    mkdir -p "$out/com/example"; echo "class Main {}" > "$out/com/example/Main.java"; exit 0 ;;
 esac
 """
 
@@ -75,7 +80,10 @@ def test_exit_code_3_is_a_completed_decompilation_with_recorded_errors(tmp_path:
 
     assert result.status == "success"
     assert result.structured_payload["status"] == "executed_with_errors"
-    assert len(result.structured_payload["source_index"]) == 2
+    assert result.structured_payload["source_index"] == [
+        {"class_name": "com.example.Helper", "file_path": "sources/com/example/Helper.java"},
+        {"class_name": "com.example.Main", "file_path": "sources/com/example/Main.java"},
+    ]
     assert (jadx["exit_code"], jadx["executed"], jadx["errors_count"]) == (3, True, 2)
     assert jadx["failed_nodes"] == ["Method: com.example.Main.parse(byte[]):int", "Class: com.example.Helper"]
     assert jadx["version_matches_lock"] is True
@@ -96,6 +104,28 @@ def test_successful_exit_without_sources_is_not_a_clean_result(tmp_path: Path, m
 
     assert (result.status, result.structured_payload["status"]) == ("partial", "no_sources")
     assert (jadx["exit_code"], jadx["executed"], jadx["java_files"]) == (0, False, 0)
+
+
+def test_layout_without_sources_dir_is_noted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_fake_jadx(tmp_path, monkeypatch, "flat")
+    result, _ = _run(tmp_path)
+
+    assert result.structured_payload["source_index"] == [
+        {"class_name": "com/example/Main.java", "file_path": "com/example/Main.java"}
+    ]
+    assert result.structured_payload["notes"].endswith(
+        "No source files are under sources/, so files are named by path and attributed unknown."
+    )
+
+
+@pytest.mark.parametrize("mode", ["ok", "mixed"])
+def test_notes_do_not_mention_layout_when_sources_dir_is_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    _install_fake_jadx(tmp_path, monkeypatch, mode)
+    result, _ = _run(tmp_path)
+
+    assert result.structured_payload["notes"] == "Jadx completed successfully."
 
 
 def test_crash_is_partial(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

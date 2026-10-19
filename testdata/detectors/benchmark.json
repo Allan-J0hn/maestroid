@@ -25,7 +25,7 @@
         "matches": [
           {
             "rule_id": "MST-WEBVIEW-001",
-            "file_path": "com/example/app/WebActivity.java",
+            "file_path": "sources/com/example/app/WebActivity.java",
             "class_name": "com.example.app.WebActivity",
             "line_start": 3,
             "ownership": "first_party",
@@ -33,7 +33,7 @@
           },
           {
             "rule_id": "MST-WEBVIEW-002",
-            "file_path": "com/example/app/WebActivity.java",
+            "file_path": "sources/com/example/app/WebActivity.java",
             "class_name": "com.example.app.WebActivity",
             "line_start": 4,
             "ownership": "first_party",
@@ -72,7 +72,7 @@
         "matches": [
           {
             "rule_id": "MST-WEBVIEW-001",
-            "file_path": "com/example/app/WebActivity.java",
+            "file_path": "sources/com/example/app/WebActivity.java",
             "class_name": "com.example.app.WebActivity",
             "line_start": 3,
             "ownership": "first_party",
@@ -83,7 +83,7 @@
           },
           {
             "rule_id": "MST-WEBVIEW-002",
-            "file_path": "com/example/app/WebActivity.java",
+            "file_path": "sources/com/example/app/WebActivity.java",
             "class_name": "com.example.app.WebActivity",
             "line_start": 4,
             "ownership": "first_party",
@@ -110,7 +110,7 @@
         "matches": [
           {
             "rule_id": "MST-WEBVIEW-002",
-            "file_path": "com/google/analytics/AnalyticsSdk.java",
+            "file_path": "sources/com/google/analytics/AnalyticsSdk.java",
             "class_name": "com.google.analytics.AnalyticsSdk",
             "line_start": 3,
             "ownership": "third_party",
@@ -152,7 +152,7 @@
         "matches": [
           {
             "rule_id": "MST-SECRET-002",
-            "file_path": "com/example/app/Config.java",
+            "file_path": "sources/com/example/app/Config.java",
             "class_name": "com.example.app.Config",
             "line_start": 2,
             "ownership": "first_party",

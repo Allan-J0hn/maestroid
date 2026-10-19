@@ -29,13 +29,13 @@
             "sink": "logs",
             "ownership": "first_party",
             "source_location": {
-              "file_path": "com/example/app/DirectFlow.java",
+              "file_path": "sources/com/example/app/DirectFlow.java",
               "class_name": "com.example.app.DirectFlow",
               "method_name": "send",
               "line_start": 5
             },
             "sink_location": {
-              "file_path": "com/example/app/DirectFlow.java",
+              "file_path": "sources/com/example/app/DirectFlow.java",
               "class_name": "com.example.app.DirectFlow",
               "method_name": "send",
               "line_start": 6
@@ -67,13 +67,13 @@
               "call_return:readIntent@10"
             ],
             "source_location": {
-              "file_path": "com/example/app/HelperReturn.java",
+              "file_path": "sources/com/example/app/HelperReturn.java",
               "class_name": "com.example.app.HelperReturn",
               "method_name": "readIntent",
               "line_start": 5
             },
             "sink_location": {
-              "file_path": "com/example/app/HelperReturn.java",
+              "file_path": "sources/com/example/app/HelperReturn.java",
               "class_name": "com.example.app.HelperReturn",
               "method_name": "flow",
               "line_start": 11
@@ -105,13 +105,13 @@
               "call:emit@10"
             ],
             "source_location": {
-              "file_path": "com/example/app/HelperSink.java",
+              "file_path": "sources/com/example/app/HelperSink.java",
               "class_name": "com.example.app.HelperSink",
               "method_name": "flow",
               "line_start": 9
             },
             "sink_location": {
-              "file_path": "com/example/app/HelperSink.java",
+              "file_path": "sources/com/example/app/HelperSink.java",
               "class_name": "com.example.app.HelperSink",
               "method_name": "emit",
               "line_start": 5
@@ -143,13 +143,13 @@
               "field_write:cached@6"
             ],
             "source_location": {
-              "file_path": "com/example/app/FieldFlow.java",
+              "file_path": "sources/com/example/app/FieldFlow.java",
               "class_name": "com.example.app.FieldFlow",
               "method_name": "store",
               "line_start": 5
             },
             "sink_location": {
-              "file_path": "com/example/app/FieldFlow.java",
+              "file_path": "sources/com/example/app/FieldFlow.java",
               "class_name": "com.example.app.FieldFlow",
               "method_name": "emit",
               "line_start": 10
@@ -195,13 +195,13 @@
             "sink": "logs",
             "ownership": "first_party",
             "source_location": {
-              "file_path": "com/example/app/Unsupported.java",
+              "file_path": "sources/com/example/app/Unsupported.java",
               "class_name": "com.example.app.Unsupported",
               "method_name": "flow",
               "line_start": 5
             },
             "sink_location": {
-              "file_path": "com/example/app/Unsupported.java",
+              "file_path": "sources/com/example/app/Unsupported.java",
               "class_name": "com.example.app.Unsupported",
               "method_name": "flow",
               "line_start": 7

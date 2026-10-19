@@ -8,8 +8,8 @@ from maestroid.skills.report_generator import ReportGeneratorSkill
 
 def test_report_generator_adds_apk_technical_overview(tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
-    app_dir = source_root / "com" / "example"
-    lib_dir = source_root / "com" / "google"
+    app_dir = source_root / "sources" / "com" / "example"
+    lib_dir = source_root / "sources" / "com" / "google"
     app_dir.mkdir(parents=True)
     lib_dir.mkdir(parents=True)
     (app_dir / "MainActivity.java").write_text(
@@ -119,11 +119,11 @@ def test_report_generator_adds_apk_technical_overview(tmp_path: Path) -> None:
             "source_index": [
                 {
                     "class_name": "com.example.MainActivity",
-                    "file_path": "com/example/MainActivity.java",
+                    "file_path": "sources/com/example/MainActivity.java",
                 },
                 {
                     "class_name": "com.google.Sdk",
-                    "file_path": "com/google/Sdk.java",
+                    "file_path": "sources/com/google/Sdk.java",
                 },
             ],
             "notes": "Jadx completed successfully.",

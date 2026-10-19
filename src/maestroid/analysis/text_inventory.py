@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from maestroid.analysis.source_layout import display_name_for_path
 from maestroid.models import DecompileAnalysisPayload
 
 
@@ -37,12 +38,12 @@ def build_text_inventory(payload: DecompileAnalysisPayload) -> TextInventory:
     for file_path in sorted(source_root.rglob("*")):
         if not file_path.is_file() or file_path.suffix not in TEXT_FILE_SUFFIXES:
             continue
-        rel_path = str(file_path.relative_to(source_root))
+        relative = file_path.relative_to(source_root)
         lines = file_path.read_text(encoding="utf-8", errors="ignore").splitlines()
         files.append(
             TextFile(
-                file_path=rel_path,
-                class_name=".".join(file_path.relative_to(source_root).with_suffix("").parts),
+                file_path=str(relative),
+                class_name=display_name_for_path(relative),
                 line_count=len(lines),
             )
         )

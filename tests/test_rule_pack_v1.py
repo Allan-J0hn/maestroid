@@ -40,7 +40,7 @@ def _make_context(workspace: Path, source_root: Path) -> RunContext:
 def test_rule_pack_v1_expected_rule_ids(tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
-    code_file = source_root / "com" / "example" / "Insecure.java"
+    code_file = source_root / "sources" / "com" / "example" / "Insecure.java"
     code_file.parent.mkdir(parents=True, exist_ok=True)
     code_file.write_text(
         "\n".join(
@@ -86,7 +86,7 @@ def test_rule_pack_v1_expected_rule_ids(tmp_path: Path) -> None:
 def test_rule_pack_v1_required_evidence_fields(tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
-    code_file = source_root / "com" / "example" / "OneFinding.java"
+    code_file = source_root / "sources" / "com" / "example" / "OneFinding.java"
     code_file.parent.mkdir(parents=True, exist_ok=True)
     code_file.write_text("MessageDigest.getInstance(\"MD5\");\n", encoding="utf-8")
 
@@ -107,7 +107,7 @@ def test_rule_pack_v1_required_evidence_fields(tmp_path: Path) -> None:
 def test_rule_engine_can_load_selected_family_packs(tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
-    code_file = source_root / "com" / "example" / "Subset.java"
+    code_file = source_root / "sources" / "com" / "example" / "Subset.java"
     code_file.parent.mkdir(parents=True, exist_ok=True)
     code_file.write_text(
         "\n".join(
@@ -142,7 +142,7 @@ def test_api_misuse_family_is_rejected_from_shipped_factory_path() -> None:
 def test_shipped_rule_engine_uses_android_aware_detector_for_webview_rules(tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)
-    code_file = source_root / "com" / "example" / "WebViewUsage.java"
+    code_file = source_root / "sources" / "com" / "example" / "WebViewUsage.java"
     code_file.parent.mkdir(parents=True, exist_ok=True)
     code_file.write_text(
         "\n".join(

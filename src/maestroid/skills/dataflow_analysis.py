@@ -5,6 +5,8 @@ import re
 from pathlib import Path
 
 from maestroid.analysis.java_source import extract_methods, parse_param_names
+from maestroid.analysis.ownership import attribute_class
+from maestroid.analysis.source_layout import display_name_for_path
 from maestroid.dataflow_profiles import DataflowPattern, load_dataflow_profile
 from maestroid.models import SkillResult
 from maestroid.skills.base import Skill, SkillMeta
@@ -132,14 +134,15 @@ class DataflowAnalysisSkill(Skill):
         sink_family_counts: dict[str, int] = {}
 
         for file_path in source_files:
-            relative_path = str(file_path.relative_to(source_root))
-            class_name = ".".join(file_path.relative_to(source_root).with_suffix("").parts)
+            relative = file_path.relative_to(source_root)
+            relative_path = str(relative)
+            class_name = display_name_for_path(relative)
             lines = file_path.read_text(encoding="utf-8", errors="ignore").splitlines()
             scanned_lines += len(lines)
 
             methods = self._extract_method_blocks(lines)
             scanned_methods += len(methods)
-            ownership = self._ownership_for_class(class_name, app_package, profile)
+            ownership = attribute_class(class_name, app_package).kind
             method_summaries = self._build_method_summaries(methods, class_name, relative_path, profile)
             file_analysis = self._analyze_file_methods(methods, class_name, relative_path, ownership, profile, method_summaries)
             methods_with_sources += file_analysis["methods_with_sources"]
@@ -764,18 +767,6 @@ class DataflowAnalysisSkill(Skill):
 
     def _count_flows_by_ownership(self, flows: list[dict], ownership: str) -> int:
         return sum(1 for flow in flows if flow.get("ownership") == ownership)
-
-    def _ownership_for_class(self, class_name: str, app_package: str, profile) -> str:
-        if class_name.startswith("sources."):
-            class_name = class_name[len("sources."):]
-        if app_package:
-            prefix = f"{app_package}."
-            if class_name.startswith(prefix) or class_name == app_package:
-                return "first_party"
-        for prefix in profile.third_party_prefixes:
-            if class_name.startswith(prefix):
-                return "third_party"
-        return "unknown"
 
     def _make_location(self, file_path: str, class_name: str, method_name: str, line_start: int, line_end: int) -> dict:
         return {

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from maestroid.analysis.source_layout import SOURCES_DIR, class_name_for_path, display_name_for_path
 from maestroid.models import DecompileAnalysisPayload, SkillResult
 from maestroid.skills.base import Skill, SkillMeta
 
@@ -101,6 +102,9 @@ class DecompileAnalysisSkill(Skill):
         source_index = self._build_source_index(source_root)
         report = _parse_jadx_output(output)
         status, skill_status, notes = _classify(outcome, returncode, len(source_index), report)
+        if source_index and not any(class_name_for_path(entry["file_path"]) for entry in source_index):
+            # Class names assume jadx's sources/ layout (analysis.source_layout); say so if it is missing.
+            notes += f" No source files are under {SOURCES_DIR}/, so files are named by path and attributed unknown."
         tooling.update(
             {
                 "exit_code": returncode,
@@ -160,10 +164,9 @@ class DecompileAnalysisSkill(Skill):
         source_index = []
         for file_path in indexed_files:
             relative = file_path.relative_to(source_root)
-            class_name = ".".join(relative.with_suffix("").parts)
             source_index.append(
                 {
-                    "class_name": class_name,
+                    "class_name": display_name_for_path(relative),
                     "file_path": str(relative),
                 }
             )

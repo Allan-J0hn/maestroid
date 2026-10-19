@@ -327,6 +327,7 @@ Benchmark manifest:
 
 - `testdata/evaluation-benchmark.json`
 - Matching strategy: `rule_id + file_path + class_name + line_start`
+- `file_path` is relative to jadx's output root (`sources/com/example/Foo.java`). `class_name` is the Java class name (`com.example.Foo`); files that are not classes, such as resources, use their path (`resources/res/values/strings.xml`). The detector and dataflow fixtures in `testdata/detectors` and `testdata/dataflow` use the same layout.
 - Exploitability tier policy: required for benchmarked findings that declare `exploitability_tier`
 - Strictness policy: warn-and-continue (invalid cases/items are skipped)
 

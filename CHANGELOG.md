@@ -18,6 +18,10 @@ releases yet; the package version is 0.1.0.
 - `AGENTS.md` and `CLAUDE.md` agent instructions, Claude Code review subagents (`.claude/agents/`) and review skills (`.claude/skills/`), and this changelog.
 
 ### Changed
+- Ownership attribution has one implementation (`maestroid.analysis.ownership.attribute_class`) and one library prefix list, shared by the detectors, dataflow analysis and the report. The app package matches only at a package boundary (`com.example.app` no longer matches `com.example.app2.*`). Files that are not classes are named by their path under the jadx output root (`resources/res/values/strings.xml`) and attributed `unknown` with reason `not-a-class`.
+- `location.class_name` and `component.name` in `findings.json` no longer carry the `sources.` prefix. Dataflow finding IDs, `flow_id` and `path_summary` change with them; rule and secret finding IDs are seeded on `file_path` and are unchanged. apk-obfuscan matches are named the same way (`sources/...` paths become class names, other paths stay paths).
+- The detector and dataflow evaluation harnesses use jadx's output layout (the source root holds `sources/`), as a real run does.
+- A bare `pytest` (and `make test`) collects only `tests/` (`testpaths` in `pyproject.toml`), so test copies in git-ignored folders are not picked up.
 - Python 3.12 is the minimum supported version (was 3.11), matching the strict runtime image; the contract validation workflow runs on 3.12.
 - jadx is pinned to 1.5.6. `tools/toolchain.lock.json` holds its version, release URL and SHA-256 and is the single source for the strict runtime image and CI, which no longer use the `JADX_1_5_0_SHA256` secret.
 - The default decompile timeout is 1800 seconds instead of 300.
@@ -25,6 +29,7 @@ releases yet; the package version is 0.1.0.
 - Reports list findings by priority and show each finding's location and remediation.
 
 ### Fixed
+- Decompiled classes were named `sources.com.example.Foo` instead of `com.example.Foo`, so the detectors and the report attributed every class `unknown` (dataflow analysis stripped the prefix itself). With real names, first-party API-misuse findings keep their full confidence, the APK overview lists the manifest components backed by decompiled code, and code findings in exported components without a permission get the `attack_surface:exported_component` exploitability factor.
 - Distinct exported-component findings were collapsed into one by the rule engine and triage deduplication keys.
 - Manifest booleans, integers and flags were misread from real aapt output, and `<queries>` was read from the wrong element.
 - Dataflow analysis skipped methods declaring `throws`, names containing `$`, generic or inner return types, modifier-less constructors, annotated parameters and initializer blocks, counted braces inside literals and comments, and crashed on jadx bad-code lines.
@@ -32,6 +37,7 @@ releases yet; the package version is 0.1.0.
 - CI workflows, untracked since 42c67df, are tracked again.
 
 ### Removed
+- `third_party_prefixes` in dataflow profiles (`android-default` is now version 1.1.0). Dataflow analysis uses the shared library prefix list; loading a profile that still has the key fails with an error naming the profile file and the key.
 - GitHub Copilot instructions, agents and prompts, replaced by `AGENTS.md`, `CLAUDE.md` and `.claude/`.
 - Hand-written manifest fixtures that did not match real aapt output.
 

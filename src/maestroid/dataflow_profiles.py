@@ -26,7 +26,6 @@ class DataflowProfile:
     sink_patterns: tuple[DataflowPattern, ...]
     barrier_patterns: tuple[DataflowPattern, ...]
     unsupported_patterns: tuple[DataflowPattern, ...]
-    third_party_prefixes: tuple[str, ...]
     limitations: tuple[str, ...]
 
     def source_ids(self) -> list[str]:
@@ -53,6 +52,11 @@ def load_dataflow_profile(profile_id: str, profiles_dir: Path | None = None) -> 
         payload = json.loads(raw_text)
         if payload.get("profile_id") != profile_id:
             continue
+        if "third_party_prefixes" in payload:
+            raise ValueError(
+                f"dataflow profile {path}: 'third_party_prefixes' is no longer supported; ownership uses the shared "
+                "library prefix list (maestroid.analysis.ownership.DEFAULT_THIRD_PARTY_PREFIXES). Remove the key."
+            )
         profile_hash = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()
         return DataflowProfile(
             profile_id=str(payload["profile_id"]),
@@ -64,7 +68,6 @@ def load_dataflow_profile(profile_id: str, profiles_dir: Path | None = None) -> 
             sink_patterns=_compile_patterns(payload.get("sinks", []), section="sinks"),
             barrier_patterns=_compile_patterns(payload.get("barriers", []), section="barriers"),
             unsupported_patterns=_compile_patterns(payload.get("unsupported_signals", []), section="unsupported_signals"),
-            third_party_prefixes=tuple(str(item) for item in payload.get("third_party_prefixes", [])),
             limitations=tuple(str(item) for item in payload.get("limitations", [])),
         )
     raise ValueError(f"Unknown dataflow source/sink profile '{profile_id}'")
