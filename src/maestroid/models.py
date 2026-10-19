@@ -167,11 +167,18 @@ class DecompileSourceIndexEntry(TypedDict):
     file_path: str
 
 
+class DecompilePackageRename(TypedDict):
+    original: str
+    renamed: str
+
+
 class DecompileAnalysisPayload(TypedDict):
     decompiler: str
     status: str
     source_root: str
     source_index: list[DecompileSourceIndexEntry]
+    # Packages jadx --deobf renamed, from its map in the workspace; absent when no map was written.
+    package_renames: NotRequired[list[DecompilePackageRename]]
     notes: str
     tooling: ToolingMap
 

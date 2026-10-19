@@ -155,8 +155,11 @@ def _check_run(expected: dict[str, Any], manifest: dict[str, Any], errors: list[
     for field in ("exit_code", "java_files", "load_errors_count"):
         if jadx.get(field) != decompile[field]:
             errors.append(f"decompile: {field} {jadx.get(field)!r}, expected {decompile[field]!r}")
-    # The executed command is [jadx, *flags, "-d", <dir>, <apk>]; run_manifest's snapshot records the same flags.
-    executed = list(jadx.get("command") or [])[1:-3]
+    # The executed command is [jadx, *flags, "-d", <workspace>/decompiled, <apk>]; run_manifest's snapshot records the
+    # same flags with the workspace written as "<workspace>".
+    command = list(jadx.get("command") or [])
+    workspace = str(Path(command[-2]).parent) if len(command) >= 4 else ""
+    executed = [flag.replace(workspace, "<workspace>") if workspace else flag for flag in command[1:-3]]
     recorded = list(manifest["tooling"].get("jadx", {}).get("commands", {}).get("decompile") or [])[:-3]
     for label, flags in (("executed", executed), ("recorded", recorded)):
         if flags != decompile["jadx_flags"]:

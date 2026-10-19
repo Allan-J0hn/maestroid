@@ -710,6 +710,14 @@ def _validate_decompile_analysis_payload(value: Any, path: str) -> None:
             raise ContractValidationError(f"{path}.source_index[{index}] must be dict")
         _require_non_empty_str(entry, "class_name", f"{path}.source_index[{index}]")
         _require_non_empty_str(entry, "file_path", f"{path}.source_index[{index}]")
+    package_renames = value.get("package_renames", [])
+    if not isinstance(package_renames, list):
+        raise ContractValidationError(f"{path}.package_renames must be list")
+    for index, entry in enumerate(package_renames):
+        if not isinstance(entry, dict):
+            raise ContractValidationError(f"{path}.package_renames[{index}] must be dict")
+        _require_non_empty_str(entry, "original", f"{path}.package_renames[{index}]")
+        _require_non_empty_str(entry, "renamed", f"{path}.package_renames[{index}]")
     _require_str(value, "notes", path)
     _validate_tooling_map(_require_dict(value, "tooling", path), f"{path}.tooling")
 

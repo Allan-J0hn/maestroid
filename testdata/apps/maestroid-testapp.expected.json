@@ -57,7 +57,7 @@
     },
     "decompile": {
       "exit_code": 3,
-      "jadx_flags": ["--show-bad-code", "--no-imports", "--deobf", "--deobf-cfg-file-mode", "ignore", "--log-level", "error"],
+      "jadx_flags": ["--show-bad-code", "--no-imports", "--deobf", "--deobf-cfg-file", "<workspace>/jadx.jobf", "--deobf-cfg-file-mode", "overwrite", "--log-level", "error"],
       "java_files": 764,
       "load_errors_count": 0,
       "errors_count_observed": [6, 7],

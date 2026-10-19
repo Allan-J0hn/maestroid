@@ -15,8 +15,10 @@ from maestroid.skills.decompile_analysis import DecompileAnalysisSkill
 FAKE_JADX = r"""#!/usr/bin/env bash
 if [ "$1" = "--version" ]; then echo "${FAKE_JADX_VERSION:-1.5.6}"; exit 0; fi
 out=""
+map=""
 while [ $# -gt 0 ]; do
   if [ "$1" = "-d" ]; then out="$2"; shift; fi
+  if [ "$1" = "--deobf-cfg-file" ]; then map="$2"; shift; fi
   shift
 done
 write_sources() {
@@ -39,6 +41,11 @@ case "$FAKE_JADX_MODE" in
     mkdir -p "$out/resources"; printf 'WARN  - No classes to decompile; decoding resources only\n'; exit 0 ;;
   crash)
     printf 'ERROR - Process error:\n'; exit 1 ;;
+  renames)
+    # Package lines of the map jadx 1.5.6 writes for testdata/apps/maestroid-testapp.apk.
+    write_sources
+    printf 'c kotlin.io.ConsoleKt$1 = C00001\np kotlin.io.encoding = kotlin.p000io.encoding\np kotlin.io.path = kotlin.p000io.path\np kotlin.js = p001js\n' > "$map"
+    exit 0 ;;
   slow)
     write_sources; sleep 5; exit 0 ;;
   mixed)
@@ -90,8 +97,12 @@ def test_exit_code_3_is_a_completed_decompilation_with_recorded_errors(tmp_path:
     assert jadx["failed_nodes"] == ["Method: com.example.Main.parse(byte[]):int", "Class: com.example.Helper"]
     assert jadx["version_matches_lock"] is True
     assert jadx["command"][jadx["command"].index("--log-level") + 1] == "error"
-    # A .jobf map next to the APK would rename classes; jadx must neither read nor write one.
-    assert jadx["command"][jadx["command"].index("--deobf-cfg-file-mode") + 1] == "ignore"
+    # A .jobf map next to the APK would rename classes: jadx must never read one, and saves its own to the workspace.
+    command = jadx["command"]
+    assert command[command.index("--deobf-cfg-file-mode") + 1] == "overwrite"
+    workspace = tmp_path / "workspace"
+    assert command[command.index("--deobf-cfg-file") + 1] == str(workspace / "jadx.jobf")
+    assert command[command.index("-d") + 1] == str(workspace / "decompiled")
 
 
 def test_run_manifest_records_the_jadx_flags_that_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -99,7 +110,32 @@ def test_run_manifest_records_the_jadx_flags_that_run(tmp_path: Path, monkeypatc
     _, jadx = _run(tmp_path)
 
     recorded = _collect_tooling_snapshot(SimpleNamespace(payloads={}))["jadx"]["commands"]["decompile"]
-    assert recorded == [*jadx["command"][1:-3], "-d", "<out_dir>", "<apk>"]
+    workspace = str(tmp_path / "workspace")
+    executed = [flag.replace(workspace, "<workspace>") for flag in jadx["command"][1:-3]]
+    assert recorded == [*executed, "-d", "<out_dir>", "<apk>"]
+
+
+def test_package_renames_come_from_the_map_jadx_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_fake_jadx(tmp_path, monkeypatch, "renames")
+    result, jadx = _run(tmp_path)
+
+    assert result.structured_payload["package_renames"] == [
+        {"original": "kotlin.io", "renamed": "kotlin.p000io"},
+        {"original": "kotlin.io.encoding", "renamed": "kotlin.p000io.encoding"},
+        {"original": "kotlin.io.path", "renamed": "kotlin.p000io.path"},
+        {"original": "kotlin.js", "renamed": "kotlin.p001js"},
+    ]
+    map_path = tmp_path / "workspace" / "jadx.jobf"
+    assert jadx["deobf_map"] == {"path": str(map_path), "written": True, "package_renames": 4}
+    assert not list((tmp_path / "workspace" / "decompiled").rglob("*.jobf"))
+
+
+def test_no_map_means_no_package_renames(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_fake_jadx(tmp_path, monkeypatch, "ok")
+    result, jadx = _run(tmp_path)
+
+    assert result.structured_payload["package_renames"] == []
+    assert jadx["deobf_map"]["written"] is False
 
 
 def test_clean_exit_is_executed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
