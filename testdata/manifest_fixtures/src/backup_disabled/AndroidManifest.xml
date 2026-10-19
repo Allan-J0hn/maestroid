@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ground-truth manifest: android:allowBackup set to a literal false. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.nobackup">
+
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+
+    <application android:allowBackup="false" />
+</manifest>

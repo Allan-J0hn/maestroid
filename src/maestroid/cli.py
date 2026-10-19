@@ -16,6 +16,7 @@ from maestroid.artifacts import sha256_file, write_json_artifact, write_text_art
 from maestroid.config import RunConfig
 from maestroid.models import RunContext
 from maestroid.registry import build_skill_registry
+from maestroid.skills.decompile_analysis import JADX_DECOMPILE_FLAGS
 from maestroid.workflow_engine import WorkflowEngine
 
 
@@ -161,6 +162,7 @@ def main() -> None:
                 "workspace_ephemeral": True,
                 "network_allowed": config.allow_network,
                 "strict_tools": config.strict_tools,
+                "dataflow_enabled": config.enable_dataflow,
                 "exploitability_policy": {
                     "profile": config.exploitability_profile,
                     "path": str(config.exploitability_policy_path),
@@ -214,6 +216,7 @@ def main() -> None:
             "workspace_ephemeral": True,
             "network_allowed": config.allow_network,
             "strict_tools": config.strict_tools,
+            "dataflow_enabled": config.enable_dataflow,
             "exploitability_policy": {
                 "profile": config.exploitability_profile,
                 "path": str(config.exploitability_policy_path),
@@ -342,7 +345,7 @@ def _collect_tooling_snapshot(context: RunContext) -> dict:
             "fallbacks": ["jadx"],
             "version_args": ["--version"],
             "commands": {
-                "decompile": ["--show-bad-code", "--no-imports", "--deobf", "--log-level", "error", "-d", "<out_dir>", "<apk>"],
+                "decompile": [*JADX_DECOMPILE_FLAGS, "-d", "<out_dir>", "<apk>"],
             },
         },
         {

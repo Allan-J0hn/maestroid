@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ground-truth manifest: android:allowBackup true below API 31 and false from API 31 (minSdk 24). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.backupconfig">
+
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+
+    <application android:allowBackup="@bool/allow_backup" />
+</manifest>

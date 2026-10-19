@@ -146,7 +146,6 @@ def _scan() -> tuple[dict[str, Any], dict[str, Any]]:
     findings_doc = {
         "apk": {
             **{key: value for key, value in apk.items() if key not in {"path", "size_bytes", "signing"}},
-            "allow_backup": False,
             "signing": {"cert_sha256": apk["signing"]["cert_sha256"], "cert_subject": apk["signing"]["cert_subject"]},
         },
         "attack_surface": {
@@ -179,16 +178,21 @@ def _scan() -> tuple[dict[str, Any], dict[str, Any]]:
     manifest = {
         "apk_sha256": apk["sha256"],
         "strict_tools": True,
+        "dataflow_enabled": True,
         "terminal_state": EXPECTED["run"]["terminal_state"],
         "exploitability_policy": {"profile": EXPECTED["scan"]["exploitability_profile"]},
         "dataflow_source_sink_profile": EXPECTED["scan"]["dataflow_profile"],
         "artifact_loop": {"skill_runs": skill_runs},
         "tooling": {
-            "jadx": {"version": EXPECTED["scan"]["jadx_version"]},
+            "jadx": {
+                "version": EXPECTED["scan"]["jadx_version"],
+                "commands": {"decompile": [*decompile["jadx_flags"], "-d", "<out_dir>", "<apk>"]},
+            },
             "skill_payloads": {
                 "apk-unpack": {"aapt": {"binary": "/sdk/build-tools/aapt"}},
                 "decompile-analysis": {
                     "jadx": {
+                        "command": ["/usr/local/bin/jadx", *decompile["jadx_flags"], "-d", "/tmp/w/decompiled", "/tmp/app.apk"],
                         "exit_code": decompile["exit_code"],
                         "java_files": decompile["java_files"],
                         "load_errors_count": decompile["load_errors_count"],
@@ -299,23 +303,47 @@ def test_checker_fails_on_a_missing_flow() -> None:
     assert errors == ["missing flow: intent -> logs in com.maestroid.testapp.ShareTargetActivity (expected 1, found 0)"]
 
 
-def test_checker_applies_the_aapt2_min_sdk_known_issue_by_badging_tool() -> None:
+def _with_known_issue(**issue: Any) -> dict[str, Any]:
+    # The committed expectations list no pipeline issue today; the mechanism stays for the next one.
+    expected = copy.deepcopy(EXPECTED)
+    expected["pipeline_known_issues"] = [issue]
+    return expected
+
+
+def test_checker_applies_a_known_issue_by_badging_tool() -> None:
+    expected = _with_known_issue(
+        id="min-sdk-issue", field="apk.min_sdk", condition={"badging_tool": "aapt2"}, observed=0, correct=24
+    )
     findings_doc, manifest = _scan()
     manifest["tooling"]["skill_payloads"]["apk-unpack"]["aapt"]["binary"] = "/sdk/build-tools/aapt2"
-    assert _check(findings_doc, manifest)[0] == [
-        "pipeline known issue fixed, update expectations: apk-min-sdk-aapt2 (apk.min_sdk is now 24)"
+    assert checker.check(expected, findings_doc, manifest, APK_PATH)[0] == [
+        "pipeline known issue fixed, update expectations: min-sdk-issue (apk.min_sdk is now 24)"
     ]
     findings_doc["apk"]["min_sdk"] = 0
-    assert _check(findings_doc, manifest) == ([], [])
+    assert checker.check(expected, findings_doc, manifest, APK_PATH) == ([], [])
     manifest["tooling"]["skill_payloads"]["apk-unpack"]["aapt"]["binary"] = "/sdk/build-tools/aapt"
-    assert _check(findings_doc, manifest)[0] == ["apk: min_sdk 0, expected 24"]
+    assert checker.check(expected, findings_doc, manifest, APK_PATH)[0] == ["apk: min_sdk 0, expected 24"]
 
 
 def test_checker_reports_a_fixed_pipeline_issue() -> None:
+    expected = _with_known_issue(id="backup-issue", field="apk.allow_backup", observed=False, correct=True)
     findings_doc, manifest = _scan()
-    findings_doc["apk"]["allow_backup"] = True
+    assert checker.check(expected, findings_doc, manifest, APK_PATH)[0] == [
+        "pipeline known issue fixed, update expectations: backup-issue (apk.allow_backup is now True)"
+    ]
+    findings_doc["apk"]["allow_backup"] = False
+    assert checker.check(expected, findings_doc, manifest, APK_PATH) == ([], [])
+
+
+def test_checker_fails_on_other_jadx_flags() -> None:
+    findings_doc, manifest = _scan()
+    jadx = manifest["tooling"]["skill_payloads"]["decompile-analysis"]["jadx"]
+    jadx["command"] = [item for item in jadx["command"] if item not in {"--deobf-cfg-file-mode", "ignore"}]
     errors, _ = _check(findings_doc, manifest)
-    assert errors == ["pipeline known issue fixed, update expectations: apk-allow-backup-default (apk.allow_backup is now True)"]
+    assert errors == [
+        "decompile: executed jadx flags ['--show-bad-code', '--no-imports', '--deobf', '--log-level', 'error'], "
+        "expected ['--show-bad-code', '--no-imports', '--deobf', '--deobf-cfg-file-mode', 'ignore', '--log-level', 'error']"
+    ]
 
 
 def test_checker_fails_on_first_party_decompile_failures_and_warns_on_others() -> None:
@@ -335,6 +363,7 @@ def test_checker_fails_on_first_party_decompile_failures_and_warns_on_others() -
     [
         (lambda doc, manifest: manifest.update(apk_sha256="0" * 64), "not of the expected APK"),
         (lambda doc, manifest: manifest.update(strict_tools=False), "--strict-tools"),
+        (lambda doc, manifest: manifest.update(dataflow_enabled=False), "--enable-dataflow"),
         (lambda doc, manifest: manifest["artifact_loop"]["skill_runs"].pop(5), "dataflow-analysis"),
         (lambda doc, manifest: manifest["exploitability_policy"].update(profile="aggressive"), "exploitability profile"),
         (lambda doc, manifest: manifest["tooling"]["jadx"].update(version="1.5.0"), "jadx 1.5.6"),
@@ -355,12 +384,22 @@ def test_checker_refuses_another_apk(tmp_path: Path) -> None:
         _check(*_scan(), apk=other)
 
 
+def _write_output(output_dir: Path, findings_doc: dict[str, Any], manifest: dict[str, Any]) -> None:
+    # Like the CLI: the three outputs first, then run_manifest.json with each file's name and digest.
+    files = {"findings": ("findings.json", json.dumps(findings_doc)), "report": ("report.md", "# Report\n"),
+             "apk_overview": ("apk-overview.md", "# APK Technical Overview\n")}
+    manifest["artifacts"] = {}
+    for key, (name, content) in files.items():
+        (output_dir / name).write_text(content, encoding="utf-8")
+        manifest["artifacts"][key] = {"name": name, "digest": checker.sha256_file(output_dir / name)}
+    (output_dir / "run_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
 def test_checker_exit_codes(tmp_path: Path) -> None:
     findings_doc, manifest = _scan()
 
     def run() -> int:
-        (tmp_path / "findings.json").write_text(json.dumps(findings_doc), encoding="utf-8")
-        (tmp_path / "run_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        _write_output(tmp_path, findings_doc, manifest)
         return checker.main(["--expected", str(EXPECTED_PATH), "--output-dir", str(tmp_path)])
 
     assert run() == 0
@@ -369,6 +408,16 @@ def test_checker_exit_codes(tmp_path: Path) -> None:
     manifest["strict_tools"] = False
     assert run() == 2
     assert checker.main(["--expected", str(EXPECTED_PATH), "--output-dir", str(tmp_path / "missing")]) == 2
+
+
+def test_checker_refuses_files_that_run_manifest_did_not_record(tmp_path: Path) -> None:
+    findings_doc, manifest = _scan()
+    _write_output(tmp_path, findings_doc, manifest)
+    # A findings.json from another run, or edited after the scan.
+    (tmp_path / "findings.json").write_text(json.dumps(findings_doc, indent=2), encoding="utf-8")
+    with pytest.raises(checker.Refused, match="findings.json does not match the digest"):
+        checker.check_artifact_digests(json.loads((tmp_path / "run_manifest.json").read_text()), tmp_path)
+    assert checker.main(["--expected", str(EXPECTED_PATH), "--output-dir", str(tmp_path)]) == 2
 
 
 # Live scan: needs aapt or aapt2, apksigner and the locked jadx; skipped otherwise (CI Tests has none of them).

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Check a maestroid scan of the test app against its expectations file.
 
-Reads only findings.json and run_manifest.json from the scan's output directory. Standard library only, so it
-runs in the strict container. Exit codes: 0 pass, 1 violations, 2 refused input (usage, unreadable files or a
-scan that does not meet the preconditions, such as another APK or a run without dataflow).
+Reads findings.json and run_manifest.json from the scan's output directory, and checks that the files there match
+the digests run_manifest.json recorded. Standard library only, so it runs in the strict container. Exit codes:
+0 pass, 1 violations, 2 refused input (usage, unreadable files or a scan that does not meet the preconditions, such
+as another APK, a run without dataflow or files from another run).
 """
 from __future__ import annotations
 
@@ -118,6 +119,8 @@ def _check_preconditions(expected: dict[str, Any], findings_doc: dict[str, Any],
         raise Refused("the scan is not of the expected APK (apk sha256 differs)")
     if manifest.get("strict_tools") is not True:
         raise Refused("the scan must run with --strict-tools")
+    if manifest.get("dataflow_enabled") is not True:
+        raise Refused("the scan must run with --enable-dataflow")
     scan = expected["scan"]
     if manifest.get("exploitability_policy", {}).get("profile") != scan["exploitability_profile"]:
         raise Refused(f"the scan must use exploitability profile '{scan['exploitability_profile']}'")
@@ -152,6 +155,12 @@ def _check_run(expected: dict[str, Any], manifest: dict[str, Any], errors: list[
     for field in ("exit_code", "java_files", "load_errors_count"):
         if jadx.get(field) != decompile[field]:
             errors.append(f"decompile: {field} {jadx.get(field)!r}, expected {decompile[field]!r}")
+    # The executed command is [jadx, *flags, "-d", <dir>, <apk>]; run_manifest's snapshot records the same flags.
+    executed = list(jadx.get("command") or [])[1:-3]
+    recorded = list(manifest["tooling"].get("jadx", {}).get("commands", {}).get("decompile") or [])[:-3]
+    for label, flags in (("executed", executed), ("recorded", recorded)):
+        if flags != decompile["jadx_flags"]:
+            errors.append(f"decompile: {label} jadx flags {flags!r}, expected {decompile['jadx_flags']!r}")
     first_party = expected["dataflow"]["first_party_packages"]
     failed = list(jadx.get("failed_nodes", []))
     for node in sorted(failed):
@@ -295,6 +304,19 @@ def _check_controls_and_gaps(expected: dict[str, Any], findings: list[dict[str, 
             errors.append(f"known gap now detected, update expectations: {gap['id']} ({gap['rule_id']})")
 
 
+def check_artifact_digests(manifest: dict[str, Any], output_dir: Path) -> None:
+    """Refuse output files that are not the ones run_manifest.json recorded (another run's, or edited)."""
+    artifacts = manifest.get("artifacts") or {}
+    for key in ("findings", "report", "apk_overview"):
+        artifact = artifacts.get(key)
+        if not isinstance(artifact, dict) or not artifact.get("name"):
+            raise Refused(f"run_manifest.json records no {key} artifact")
+        # Resolve under the output directory: the recorded path is absolute and goes stale when outputs move.
+        path = output_dir / str(artifact["name"])
+        if not path.is_file() or sha256_file(path) != artifact.get("digest"):
+            raise Refused(f"{artifact['name']} does not match the digest recorded in run_manifest.json")
+
+
 def check(expected: dict[str, Any], findings_doc: dict[str, Any], manifest: dict[str, Any], apk_path: Path) -> tuple[list[str], list[str]]:
     """Errors and warnings for one scan; raises Refused when the scan cannot be checked."""
     _check_preconditions(expected, findings_doc, manifest, apk_path)
@@ -332,6 +354,7 @@ def main(argv: list[str] | None = None) -> int:
             raise Refused("--output-dir is required")
         findings_doc = _load_json(args.output_dir / "findings.json")
         manifest = _load_json(args.output_dir / "run_manifest.json")
+        check_artifact_digests(manifest, args.output_dir)
         apk_path = args.apk or ROOT / expected["apk"]["path"]
         errors, warnings = check(expected, findings_doc, manifest, apk_path)
     except Refused as error:

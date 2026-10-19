@@ -128,6 +128,7 @@ def test_deterministic_replay_sample_apk(tmp_path: Path) -> None:
     findings_one, manifest_one = _run_scan(tmp_path / "run1")
     findings_two, manifest_two = _run_scan(tmp_path / "run2")
 
+    assert manifest_one["dataflow_enabled"] is False
     assert _canonicalize_payload(findings_one) == _canonicalize_payload(findings_two)
     assert _canonicalize_payload(manifest_one) == _canonicalize_payload(manifest_two)
 
@@ -136,6 +137,7 @@ def test_deterministic_replay_sample_apk_with_dataflow(tmp_path: Path) -> None:
     findings_one, manifest_one = _run_scan(tmp_path / "run1-dataflow", enable_dataflow=True)
     findings_two, manifest_two = _run_scan(tmp_path / "run2-dataflow", enable_dataflow=True)
 
+    assert manifest_one["dataflow_enabled"] is True
     assert _canonicalize_payload(findings_one) == _canonicalize_payload(findings_two)
     assert _canonicalize_payload(manifest_one) == _canonicalize_payload(manifest_two)
 

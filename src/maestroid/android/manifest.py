@@ -230,6 +230,7 @@ def build_manifest_payload(
     app_permission = reader.string(application, "permission", "application")
     app_enabled_fact = reader.boolean(application, "enabled", "application")
     app_enabled = _possibly_true(app_enabled_fact, default=True)
+    allow_backup_fact = reader.boolean(application, "allowBackup", "application")
 
     component_elements = application.children_of(*COMPONENT_TAGS) if application is not None else []
     activity_permissions: dict[str, str | None] = {}
@@ -367,6 +368,9 @@ def build_manifest_payload(
             "target_sdk_source": target_source,
             "permission": app_permission,
             "enabled": app_enabled,
+            # Platform default true. From targetSdk 31, false still allows device-to-device transfer.
+            "allow_backup": _possibly_true(allow_backup_fact, default=True),
+            "allow_backup_reason": _bool_reason(allow_backup_fact),
         },
         "sdk_mismatch": sdk_mismatch,
         "warnings": sorted(set(exported_warnings + reader.warnings)),

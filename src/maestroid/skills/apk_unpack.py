@@ -34,7 +34,8 @@ class ApkUnpackSkill(Skill):
         package_name = self._extract_package_name(badging) or package_name
         version_name = self._extract_value(badging, r"versionName='([^']+)'") or "unknown"
         version_code = self._extract_value(badging, r"versionCode='([^']+)'") or "unknown"
-        min_sdk = int(self._extract_value(badging, r"sdkVersion:'(\d+)'") or 0)
+        # aapt prints sdkVersion:'24', aapt2 prints minSdkVersion:'24', each at the start of a line.
+        min_sdk = int(self._extract_value(badging, r"(?m)^(?:sdkVersion|minSdkVersion):'(\d+)'") or 0)
         target_sdk = int(self._extract_value(badging, r"targetSdkVersion:'(\d+)'") or 0)
         debuggable = "application-debuggable" in badging if badging else None
 

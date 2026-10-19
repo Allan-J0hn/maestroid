@@ -16,7 +16,15 @@ from maestroid.android.xmltree import detect_dialect, parse_xmltree
 
 GENERATED = Path(__file__).resolve().parents[1] / "testdata" / "manifest_fixtures" / "generated"
 DIALECTS = ("aapt", "aapt2")
-FIXTURES = ("semantics", "semantics_obfuscated", "app_permission", "legacy_provider")
+FIXTURES = (
+    "semantics",
+    "semantics_obfuscated",
+    "app_permission",
+    "legacy_provider",
+    "backup_disabled",
+    "backup_reference",
+    "backup_config_dependent",
+)
 
 
 def _document(fixture: str, dialect: str):
@@ -79,6 +87,8 @@ def test_semantics_application_and_names(dialect: str) -> None:
         "target_sdk_source": "manifest",
         "permission": None,
         "enabled": True,
+        "allow_backup": True,
+        "allow_backup_reason": "default",
     }
     names = {item["class_name"] for item in payload["component_details"]}
     # ".MainActivity" and "SyncService" are stored relative in the binary manifest.
@@ -220,3 +230,21 @@ def test_legacy_provider_default_export(dialect: str) -> None:
     assert (provider["exported"], provider["exported_reason"]) == (True, "implicit_legacy_provider_default")
     viewer = _component(payload, "com.example.legacy.ViewerActivity")
     assert (viewer["exported"], viewer["exported_reason"]) == (True, "implicit_intent_filter")
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize(
+    ("fixture", "with_resources", "expected"),
+    [
+        ("semantics", True, (True, "default")),
+        ("backup_disabled", True, (False, "explicit")),
+        ("backup_reference", True, (False, "explicit_resource_reference")),
+        # values-v31 sets false, but devices below API 31 (minSdk 24) read true.
+        ("backup_config_dependent", True, (True, "resource_reference_config_dependent")),
+        # Without the resource table the reference cannot be read; the platform default applies.
+        ("backup_reference", False, (True, "unresolved_reference_assumed_true")),
+    ],
+)
+def test_allow_backup(dialect: str, fixture: str, with_resources: bool, expected: tuple[bool, str]) -> None:
+    application = _payload(fixture, dialect, with_resources=with_resources)["application"]
+    assert (application["allow_backup"], application["allow_backup_reason"]) == expected

@@ -11,6 +11,7 @@
     "min_sdk": 24,
     "target_sdk": 37,
     "debuggable": false,
+    "allow_backup": true,
     "signing": {
       "schemes": ["v2"],
       "cert_sha256": "4053d3522b0a13372716a4e341f1acc12b49176d13a35c6f48feaf87fa6c2e7e",
@@ -56,6 +57,7 @@
     },
     "decompile": {
       "exit_code": 3,
+      "jadx_flags": ["--show-bad-code", "--no-imports", "--deobf", "--deobf-cfg-file-mode", "ignore", "--log-level", "error"],
       "java_files": 764,
       "load_errors_count": 0,
       "errors_count_observed": [6, 7],
@@ -74,7 +76,7 @@
   "manifest_facts": {
     "cleartext_traffic_permitted": true,
     "warnings": [],
-    "application": {"package": "com.maestroid.testapp", "min_sdk": 24, "target_sdk": 37},
+    "application": {"package": "com.maestroid.testapp", "min_sdk": 24, "target_sdk": 37, "allow_backup": true, "allow_backup_reason": "default"},
     "reference_resolution": {"references_seen": 2, "references_unresolved": 0, "resource_table_loaded": true},
     "components": {
       "com.maestroid.testapp.MainActivity": {"type": "activity", "exported": true, "exported_reason": "explicit", "enabled": true, "permission": null},
@@ -183,25 +185,7 @@
       "follow_up": "expected to flip when ownership attribution covers first-party packages outside the application ID (ownership work)"
     }
   ],
-  "pipeline_known_issues": [
-    {
-      "id": "apk-min-sdk-aapt2",
-      "field": "apk.min_sdk",
-      "condition": {"badging_tool": "aapt2"},
-      "observed": 0,
-      "correct": 24,
-      "reason": "apk_unpack reads min SDK with the regex sdkVersion:'(\\d+)'; aapt2 dump badging prints minSdkVersion:'24' (capital S), so the value falls back to 0. attack_surface.application.min_sdk is correct (24). The badging tool is the apk-unpack aapt binary (AAPT_BIN, then aapt, aapt2 on PATH), chosen separately from the manifest tool.",
-      "follow_up": "apk_unpack fix (separate task)"
-    },
-    {
-      "id": "apk-allow-backup-default",
-      "field": "apk.allow_backup",
-      "observed": false,
-      "correct": true,
-      "reason": "The manifest does not set android:allowBackup, so the platform default is true; apk_unpack reports None and report_generator casts it to false.",
-      "follow_up": "apk_unpack/report_generator fix (separate task)"
-    }
-  ],
+  "pipeline_known_issues": [],
   "summary": {
     "note": "Observed totals, for reference. The checker does not compare them: the dataflow finding's severity depends on ownership.",
     "with_dataflow": {"total_findings": 19, "by_severity": {"critical": 0, "high": 7, "medium": 7, "low": 3, "info": 2}},

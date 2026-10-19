@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ground-truth manifest: android:allowBackup through a @bool reference with one value. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.backupref">
+
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+
+    <application android:allowBackup="@bool/allow_backup" />
+</manifest>

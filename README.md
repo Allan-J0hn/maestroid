@@ -143,7 +143,7 @@ To change the jadx version, update `version`, `version_regex`, `release_url` and
 
 `testdata/apps/maestroid-testapp.apk` is a small first-party app built from [testdata/apps/maestroid-testapp/](testdata/apps/maestroid-testapp/README.md) with every detector-relevant feature planted on purpose: one exported component per `MST-EXPORT-001` exposure class, WebView, crypto, logging, trust-manager and hardcoded-key code, an intent-to-log data flow, negative controls, and planted features that today's detectors miss (recorded as known gaps). `testdata/apps/maestroid-testapp.expected.json` holds the expected result of each one.
 
-`scripts/check_expected_findings.py` checks a scan of the app against those expectations: the exact set of findings, manifest facts, the planted flow, negative controls, known gaps (which fail once detected, so the file stays current) and the decompile outcome. It refuses scans of another APK, without `--strict-tools` or without `--enable-dataflow`. Exit codes: 0 pass, 1 violations, 2 refused input.
+`scripts/check_expected_findings.py` checks a scan of the app against those expectations: the exact set of findings, manifest facts, the planted flow, negative controls, known gaps (which fail once detected, so the file stays current) and the decompile outcome. It refuses scans of another APK, without `--strict-tools` or without `--enable-dataflow`, and output files that do not match the digests recorded in `run_manifest.json`. Exit codes: 0 pass, 1 violations, 2 refused input.
 
 ```bash
 cp testdata/apps/maestroid-testapp.apk /tmp/maestroid-testapp.apk
@@ -151,13 +151,14 @@ cp testdata/apps/maestroid-testapp.apk /tmp/maestroid-testapp.apk
 python3 scripts/check_expected_findings.py --output-dir out-testapp
 ```
 
-The strict container scan in CI runs exactly this. `tests/test_test_app_expectations.py` checks the committed APK and the expectations everywhere, and runs the scan, the checker and a replay comparison when aapt or aapt2, apksigner and the locked jadx are available. Scan a copy of the APK: jadx reads a `.jobf` map next to its input if one exists. To change the app, rebuild with `scripts/build_test_app.sh` and update the APK and the expectations together (see the app's README).
+The strict container scan in CI runs exactly this. `tests/test_test_app_expectations.py` checks the committed APK and the expectations everywhere, and runs the scan, the checker and a replay comparison when aapt or aapt2, apksigner and the locked jadx are available. To change the app, rebuild with `scripts/build_test_app.sh` and update the APK and the expectations together (see the app's README).
 
 ### jadx runtime notes
 
 - maestroid targets jadx 1.5.6. With `--strict-tools`, any other version fails the decompile stage (`JADX_VERSION_MISMATCH`); otherwise the mismatch is recorded as `version_matches_lock: false` in the decompile tooling.
 - jadx 1.5.6 exits with code 3 when some classes or methods fail to decompile but sources were written. maestroid reports that as `executed_with_errors` and records `errors_count` and the failed nodes from jadx's error report; `no_sources` means jadx finished without producing any source files.
 - The decompile timeout defaults to 1800 seconds; set `MAESTROID_JADX_TIMEOUT_SECONDS` to change it. A timeout is reported as `timed_out` and the partial source tree is not treated as complete.
+- maestroid runs jadx with `--deobf-cfg-file-mode ignore`: by default jadx reads a `.jobf` deobfuscation map next to the APK if one exists (left by jadx-gui or another run), which renames classes in the output. With `ignore` it neither reads nor writes one.
 - The jadx launcher lets the JVM use up to 70% of system memory (about 22 GB peak on the largest corpus APK). When running several decompilations in parallel, cap the heap through the environment, for example `JADX_OPTS="-Xmx8g"`.
 
 Run CI workflows from terminal (targets: `strict`, `validate`, `tests`, or `all` for the three):
@@ -202,7 +203,8 @@ cp tools.env.example tools.env
 - Output artifacts:
   - `findings.json`
   - `report.md`
-  - `run_manifest.json`
+  - `apk-overview.md`
+  - `run_manifest.json`: run settings (`strict_tools`, `dataflow_enabled`, profiles), tool versions and commands, the evidence loop, and the SHA-256 of each file written above
 
 Current runtime note:
 
@@ -395,6 +397,7 @@ Interpretation guidance:
 - Framework attributes are bound by resource ID, as Android does, so manifests whose attribute names were stripped or renamed by a protector parse the same as clean ones. Name anomalies are reported under `provenance.attribute_name_anomalies`.
 - Resource references (`@bool/...`, `@string/...`, `@xml/...`) are resolved from the APK resource table. Values that differ across device configurations, or cannot be resolved, are reported conservatively (as exposed) with an explicit `exported_reason`.
 - Component semantics follow PackageManager: relative class names, application and activity-alias permission inheritance, provider read/write permissions, the API 31 `android:exported` rule and the legacy provider default.
+- `application.allow_backup` is `android:allowBackup` with the platform default `true` when it is absent; `allow_backup_reason` says how it was decided: `default` (absent), `explicit`, `explicit_resource_reference`, `resource_reference_config_dependent` (true when any reachable device configuration allows backup), `unresolved_reference_assumed_true`, or `manifest_unavailable` (no manifest could be read; the default applies). `findings.json` `apk.allow_backup` takes this value. From targetSdk 31, `false` does not stop device-to-device transfer.
 - The framework attribute table is generated from the SDK: `python scripts/generate_framework_attrs.py --aapt <build-tools>/aapt --android-jar <platforms>/android-NN/android.jar`.
 - Test fixtures are real tool output for ground-truth manifests in `testdata/manifest_fixtures/src`; rebuild them with `python scripts/build_manifest_fixtures.py --build-tools <build-tools> --android-jar <platforms>/android-NN/android.jar`. Set `AAPT_BIN` to also run the live-tool tests.
 

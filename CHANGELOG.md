@@ -18,6 +18,7 @@ releases yet; the package version is 0.1.0.
 - `AGENTS.md` and `CLAUDE.md` agent instructions, Claude Code review subagents (`.claude/agents/`) and review skills (`.claude/skills/`), and this changelog.
 - Ground-truth test app (`testdata/apps/maestroid-testapp/`, Kotlin and Java, built reproducibly with `scripts/build_test_app.sh`) and its committed APK, with every detector-relevant feature planted on purpose and its expected result in `testdata/apps/maestroid-testapp.expected.json`, including negative controls and known detector gaps.
 - `scripts/check_expected_findings.py` checks a strict, dataflow-enabled scan of the test app against the expectations (exit codes 0 pass, 1 violations, 2 refused input); `tests/test_test_app_expectations.py` checks the committed APK, its source and the expectations everywhere, and scans the app when aapt or aapt2, apksigner and the locked jadx are available.
+- `run_manifest.json` records `dataflow_enabled` next to `strict_tools`, and `attack_surface.application` records `allow_backup` and `allow_backup_reason`. The test-app checker requires `dataflow_enabled` and refuses output files that do not match the digests in `run_manifest.json`.
 
 ### Changed
 - The strict container scan in CI scans the test app instead of the `sample.apk` placeholder, with `--enable-dataflow`, checks the result with `scripts/check_expected_findings.py`, records the container's tool versions and uploads `apk-overview.md` too. `sample.apk` stays the tool-free input of the determinism tests.
@@ -32,6 +33,10 @@ releases yet; the package version is 0.1.0.
 - Reports list findings by priority and show each finding's location and remediation.
 
 ### Fixed
+- `apk.min_sdk` was 0 whenever aapt2 produced the badging: aapt prints `sdkVersion:'N'`, aapt2 prints `minSdkVersion:'N'`.
+- `apk.allow_backup` was always `false`: nothing read `android:allowBackup`. The manifest parser now reads it like the other application flags (bound by resource ID, references resolved) with the platform default `true`; when no manifest could be read the default applies with reason `manifest_unavailable`. On 47 corpus APKs, 17 change from `false` to `true`.
+- jadx read a `.jobf` deobfuscation map next to the APK when one existed, which renamed classes; maestroid now passes `--deobf-cfg-file-mode ignore`, and `run_manifest.json` records the same flags it runs.
+- The digests in `run_manifest.json` of JSON artifacts were the SHA-256 of the content without its final newline; artifacts are now hashed exactly as written, so `findings.json`'s digest and `artifact_id` change.
 - Dataflow results depended on Python's hash seed. Tainted variables were looked up in set order, which chose the reported `taint_chain` when two variables carried the same source line, and the source an assignment inherited when they carried different sources. Flow sources, finding IDs and flow counts could therefore change between runs on the same decompiled tree. On five corpus APKs only `taint_chain` changed (8 of 337 dataflow findings).
 - Decompiled classes were named `sources.com.example.Foo` instead of `com.example.Foo`, so the detectors and the report attributed every class `unknown` (dataflow analysis stripped the prefix itself). With real names, first-party API-misuse findings keep their full confidence, the APK overview lists the manifest components backed by decompiled code, and code findings in exported components without a permission get the `attack_surface:exported_component` exploitability factor.
 - Distinct exported-component findings were collapsed into one by the rule engine and triage deduplication keys.

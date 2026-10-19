@@ -7,6 +7,18 @@
       "apk_sha256": "41b7e346b0941976b9cfff34833976869d8ff99c796ed0e2c06d725a60242b91",
       "source": "src/app_permission"
     },
+    "backup_config_dependent": {
+      "apk_sha256": "2376a5146fcf5d654517ad94801751f211bd52d8d190a458e64dba03257d8f97",
+      "source": "src/backup_config_dependent"
+    },
+    "backup_disabled": {
+      "apk_sha256": "e4796dd66df2f07bd05c5eed44337f0b1a38001307a6f96153db6e60cc6d2498",
+      "source": "src/backup_disabled"
+    },
+    "backup_reference": {
+      "apk_sha256": "14eb10cdf7d71d0a64e2a2776c7312b5d91a229b63aced4b2851779d4486712f",
+      "source": "src/backup_reference"
+    },
     "legacy_provider": {
       "apk_sha256": "c434e01a021053e98f4047e9f6349f4a7fdced13e6456ca0f10c00412605a36a",
       "source": "src/legacy_provider"
