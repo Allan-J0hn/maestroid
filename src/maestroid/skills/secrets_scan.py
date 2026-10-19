@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import cast
 
 from maestroid.analysis import AnalysisBundle
+from maestroid.analysis.ownership import default_library_list
 from maestroid.analysis.source_layout import display_name_for_path
 from maestroid.detectors import DetectorFamily, DetectorRuntime, build_secrets_registry
 from maestroid.detectors.contracts import SecretPatternMatch
@@ -34,7 +35,7 @@ class SecretsScanSkill(Skill):
         runtime = DetectorRuntime(build_secrets_registry())
         execution = runtime.run_family(bundle, DetectorFamily.SECRETS)
         matches: list[SecretMatch] = [self._to_secret_match(match) for match in execution.matches]
-        tooling: dict[str, dict] = {}
+        tooling: dict[str, dict] = {"ownership_library_list": default_library_list().provenance()}
 
         if self.enable_obfuscan and source_root.exists():
             obfuscan_matches, obfuscan_tooling = self._run_obfuscan(source_root, context)

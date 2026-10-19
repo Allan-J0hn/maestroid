@@ -15,7 +15,7 @@ Layout:
 - `src/maestroid/android/`: binary manifest parsing (aapt/aapt2 dialects, attributes bound by resource ID), resource resolution, PackageManager semantics.
 - `src/maestroid/analysis/`: shared indexes (code index, text inventory, ownership, manifest graph) and `java_source.py`, the single method segmentation used by the code index and dataflow.
 - `src/maestroid/detectors/`: detector families run by the rule engine.
-- `rules/`: rule families (`rules/families/*.json`, the source of truth), the generated `rules/rule-pack-v1.json`, exploitability policies, dataflow profiles.
+- `rules/`: rule families (`rules/families/*.json`, the source of truth), the generated `rules/rule-pack-v1.json`, exploitability policies, dataflow profiles, the ownership library prefix list (`rules/ownership/`).
 - `schemas/`, `openclaw/`, `skills/`: OpenClaw target-state design and contract pack, validated in CI but not the runtime. The top-level `skills/` directory holds OpenClaw skill packages, unrelated to `.claude/skills/`.
 - `testdata/`: fixtures and benchmark manifests. `tests/`: pytest suite.
 - `tools/toolchain.lock.json`: pinned external tool versions; `docker/strict-runtime.Dockerfile` builds from it.

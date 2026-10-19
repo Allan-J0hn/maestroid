@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from maestroid.analysis.java_source import extract_methods, parse_param_names
-from maestroid.analysis.ownership import attribute_class
+from maestroid.analysis.ownership import OwnershipContext, default_library_list
 from maestroid.analysis.source_layout import display_name_for_path
 from maestroid.dataflow_profiles import DataflowPattern, load_dataflow_profile
 from maestroid.models import SkillResult
@@ -37,7 +37,7 @@ class DataflowAnalysisSkill(Skill):
             )
 
         source_root = Path(raw_source_root)
-        app_package = str(context.payloads.get("apk-unpack", {}).get("package_name", "")).strip()
+        ownership_context = OwnershipContext.from_payloads(context.payloads)
         source_files = self._collect_source_files(source_root)
 
         if not source_files:
@@ -48,7 +48,7 @@ class DataflowAnalysisSkill(Skill):
                 meta=self._meta(f"dataflow-profile:{profile.profile_id}:empty"),
             )
 
-        analysis = self._analyze_files(source_files, source_root, app_package, profile)
+        analysis = self._analyze_files(source_files, source_root, ownership_context, profile)
         payload = {
             "flows": analysis["flows"],
             "sources": profile.source_ids(),
@@ -110,7 +110,8 @@ class DataflowAnalysisSkill(Skill):
                 "profile_hash": profile.profile_hash,
                 "profile_path": profile.profile_path,
                 "loaded": True,
-            }
+            },
+            "ownership_library_list": default_library_list().provenance(),
         }
 
     def _collect_source_files(self, source_root: Path) -> list[Path]:
@@ -124,7 +125,7 @@ class DataflowAnalysisSkill(Skill):
             ]
         )
 
-    def _analyze_files(self, source_files: list[Path], source_root: Path, app_package: str, profile) -> dict:
+    def _analyze_files(self, source_files: list[Path], source_root: Path, ownership_context: OwnershipContext, profile) -> dict:
         flows: list[dict] = []
         scanned_lines = 0
         scanned_methods = 0
@@ -142,7 +143,7 @@ class DataflowAnalysisSkill(Skill):
 
             methods = self._extract_method_blocks(lines)
             scanned_methods += len(methods)
-            ownership = attribute_class(class_name, app_package).kind
+            ownership = ownership_context.attribute(class_name).kind
             method_summaries = self._build_method_summaries(methods, class_name, relative_path, profile)
             file_analysis = self._analyze_file_methods(methods, class_name, relative_path, ownership, profile, method_summaries)
             methods_with_sources += file_analysis["methods_with_sources"]
@@ -154,7 +155,7 @@ class DataflowAnalysisSkill(Skill):
             flows.extend(file_analysis["flows"])
 
         deduped = self._dedupe_and_sort(flows)
-        selected_flows = self._prioritize_flows(deduped, app_package)
+        selected_flows = self._prioritize_flows(deduped, ownership_context.app_package)
         coverage = {
             "scanned_files": len(source_files),
             "scanned_methods": scanned_methods,

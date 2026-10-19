@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from maestroid.analysis.ownership import OwnershipContext
 from maestroid.skills.report_generator import ReportGeneratorSkill
 
 APK = {
@@ -45,7 +46,7 @@ def test_report_lists_findings_by_priority_with_location_and_remediation() -> No
         _finding("rule-0003", "Component exported without intent filter or permission", "medium", "P2", 6.2, "com.vendor.Helper"),
     ]
     skill = ReportGeneratorSkill()
-    overview = skill._build_overview(APK, MANIFEST, None)  # type: ignore[arg-type]
+    overview = skill._build_overview(APK, MANIFEST, None, OwnershipContext.from_payloads({"apk-unpack": APK}))  # type: ignore[arg-type]
     findings_json = {"apk": APK, "summary": {"total_findings": 3, "by_severity": {}}, "findings": findings}
 
     markdown = skill._build_markdown(findings_json, overview)
@@ -66,7 +67,7 @@ def test_report_states_decompilation_failures_next_to_the_footprint() -> None:
         "notes": "",
         "tooling": {"jadx": {"version": "1.5.6", "errors_count": 486}},
     }
-    overview = skill._build_overview(APK, MANIFEST, decompile)  # type: ignore[arg-type]
+    overview = skill._build_overview(APK, MANIFEST, decompile, OwnershipContext.from_payloads({"apk-unpack": APK}))  # type: ignore[arg-type]
     findings_json = {"apk": APK, "summary": {"total_findings": 0, "by_severity": {}}, "findings": []}
 
     expected = "- Decompilation: executed_with_errors (jadx 1.5.6); 486 classes or methods failed to decompile and were not analyzed"

@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import hashlib
+import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from maestroid.analysis.code_index import CodeIndex
@@ -9,18 +14,45 @@ from maestroid.analysis.code_index import CodeIndex
 OwnershipKind = Literal["first_party", "third_party", "unknown"]
 
 # The single library prefix list, used by the detectors, dataflow analysis and the report.
-DEFAULT_THIRD_PARTY_PREFIXES: tuple[str, ...] = (
-    "android.",
-    "androidx.",
-    "com.facebook.",
-    "com.google.",
-    "com.squareup.",
-    "kotlin.",
-    "kotlinx.",
-    "okhttp3.",
-    "org.apache.",
-    "retrofit2.",
-)
+LIBRARY_LIST_PATH = Path(__file__).resolve().parents[3] / "rules" / "ownership" / "library-prefixes-v1.json"
+
+
+@dataclass(frozen=True)
+class LibraryList:
+    list_id: str
+    version: str
+    sha256: str
+    path: str
+    third_party_prefixes: tuple[str, ...]
+
+    def provenance(self) -> dict[str, str]:
+        return {"list_id": self.list_id, "version": self.version, "sha256": self.sha256, "path": self.path}
+
+
+def load_library_list(path: Path = LIBRARY_LIST_PATH) -> LibraryList:
+    raw_text = path.read_text(encoding="utf-8")
+    payload = json.loads(raw_text)
+    prefixes = payload.get("third_party_prefixes")
+    if not isinstance(prefixes, list) or not prefixes or not all(isinstance(item, str) for item in prefixes):
+        raise ValueError(f"library list {path}: 'third_party_prefixes' must be a non-empty list of strings")
+    # Prefixes end at a package boundary, so "scala." cannot match "scalable.".
+    not_dot_terminated = [item for item in prefixes if not item.endswith(".") or item == "."]
+    if not_dot_terminated:
+        raise ValueError(f"library list {path}: prefixes must end with '.': {not_dot_terminated}")
+    if prefixes != sorted(set(prefixes)):
+        raise ValueError(f"library list {path}: 'third_party_prefixes' must be sorted and unique")
+    return LibraryList(
+        list_id=str(payload["list_id"]),
+        version=str(payload["version"]),
+        sha256=hashlib.sha256(raw_text.encode("utf-8")).hexdigest(),
+        path=_display_path(path),
+        third_party_prefixes=tuple(prefixes),
+    )
+
+
+@lru_cache(maxsize=1)
+def default_library_list() -> LibraryList:
+    return load_library_list()
 
 
 @dataclass(frozen=True)
@@ -32,10 +64,26 @@ class OwnershipAttribution:
 
 
 @dataclass(frozen=True)
-class OwnershipIndex:
+class OwnershipContext:
+    """Everything attribution depends on, built once per run by from_payloads and shared by every consumer."""
+
     app_package: str
+    library_list: LibraryList
+
+    @classmethod
+    def from_payloads(cls, payloads: Mapping[str, object], library_list: LibraryList | None = None) -> OwnershipContext:
+        apk_payload = payloads.get("apk-unpack")
+        app_package = str(apk_payload.get("package_name", "")).strip() if isinstance(apk_payload, Mapping) else ""
+        return cls(app_package=app_package, library_list=library_list or default_library_list())
+
+    def attribute(self, class_name: str) -> OwnershipAttribution:
+        return attribute_class(class_name, self.app_package, self.library_list.third_party_prefixes)
+
+
+@dataclass(frozen=True)
+class OwnershipIndex:
+    context: OwnershipContext
     attributions: tuple[OwnershipAttribution, ...]
-    third_party_prefixes: tuple[str, ...] = DEFAULT_THIRD_PARTY_PREFIXES
     _by_class_name: dict[str, OwnershipAttribution] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -49,14 +97,16 @@ class OwnershipIndex:
         attribution = self._by_class_name.get(class_name)
         if attribution is not None:
             return attribution
-        return attribute_class(class_name, self.app_package, self.third_party_prefixes)
+        return self.context.attribute(class_name)
 
 
 def attribute_class(
     class_name: str,
     app_package: str,
-    third_party_prefixes: tuple[str, ...] = DEFAULT_THIRD_PARTY_PREFIXES,
+    third_party_prefixes: tuple[str, ...] | None = None,
 ) -> OwnershipAttribution:
+    if third_party_prefixes is None:
+        third_party_prefixes = default_library_list().third_party_prefixes
     # Path-style names (see analysis.source_layout) are files that are not classes.
     if not class_name or "/" in class_name:
         return OwnershipAttribution(class_name=class_name, package_prefix="", kind="unknown", reason="not-a-class")
@@ -70,15 +120,9 @@ def attribute_class(
     return OwnershipAttribution(class_name, package_prefix, "unknown", "no-package-context")
 
 
-def build_ownership_index(
-    code_index: CodeIndex,
-    app_package: str,
-    third_party_prefixes: tuple[str, ...] = DEFAULT_THIRD_PARTY_PREFIXES,
-) -> OwnershipIndex:
-    attributions = tuple(
-        attribute_class(code_file.class_name, app_package, third_party_prefixes) for code_file in code_index.files
-    )
-    return OwnershipIndex(app_package=app_package, attributions=attributions, third_party_prefixes=third_party_prefixes)
+def build_ownership_index(code_index: CodeIndex, context: OwnershipContext) -> OwnershipIndex:
+    attributions = tuple(context.attribute(code_file.class_name) for code_file in code_index.files)
+    return OwnershipIndex(context=context, attributions=attributions)
 
 
 def _package_prefix(class_name: str) -> str:
@@ -86,3 +130,10 @@ def _package_prefix(class_name: str) -> str:
     if len(parts) <= 1:
         return ""
     return ".".join(parts[:-1])
+
+
+def _display_path(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(LIBRARY_LIST_PATH.parents[2]))
+    except ValueError:
+        return str(path)

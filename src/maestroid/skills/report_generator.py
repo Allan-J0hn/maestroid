@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Any, cast
 
 from maestroid.analysis.code_index import build_code_index
-from maestroid.analysis.ownership import build_ownership_index
+from maestroid.analysis.ownership import OwnershipContext, build_ownership_index
 from maestroid.models import ApkUnpackPayload, DecompileAnalysisPayload, LLMTriagePayload, ManifestAnalysisPayload, ReportGeneratorPayload, SkillResult, TriagedFinding
 from maestroid.skills.base import Skill, SkillMeta
 
@@ -78,7 +78,7 @@ class ReportGeneratorSkill(Skill):
             },
         }
 
-        overview = self._build_overview(apk_payload, attack_surface_payload, decompile_payload)
+        overview = self._build_overview(apk_payload, attack_surface_payload, decompile_payload, OwnershipContext.from_payloads(context.payloads))
         overview_md = self._build_overview_markdown(apk_payload, overview)
         report_md = self._build_markdown(findings_json, overview)
         payload: ReportGeneratorPayload = {
@@ -102,6 +102,7 @@ class ReportGeneratorSkill(Skill):
         apk_payload: ApkUnpackPayload,
         manifest_payload: ManifestAnalysisPayload,
         decompile_payload: DecompileAnalysisPayload | None,
+        ownership_context: OwnershipContext,
     ) -> dict[str, Any]:
         component_details = [item for item in manifest_payload.get("component_details", []) if isinstance(item, dict)]
         deep_links = [item for item in manifest_payload.get("deep_links", []) if isinstance(item, dict)]
@@ -147,7 +148,7 @@ class ReportGeneratorSkill(Skill):
         }
         if decompile_payload:
             code_index = build_code_index(decompile_payload)
-            ownership_index = build_ownership_index(code_index, apk_payload["package_name"])
+            ownership_index = build_ownership_index(code_index, ownership_context)
             language_counts = Counter(code_file.language for code_file in code_index.iter_files())
             ownership_counts = Counter(attribution.kind for attribution in ownership_index.attributions)
             first_party_packages = sorted(
