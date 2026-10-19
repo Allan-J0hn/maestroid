@@ -60,7 +60,7 @@ class ReportGeneratorSkill(Skill):
                 "min_sdk": int(apk_payload["min_sdk"]),
                 "target_sdk": int(apk_payload["target_sdk"]),
                 "debuggable": bool(apk_payload["debuggable"]),
-                "allow_backup": bool(apk_payload["allow_backup"]),
+                "allow_backup": _allow_backup(apk_payload, attack_surface_payload),
                 "signing": apk_payload["signing"],
             },
             "toolchain": [
@@ -377,6 +377,14 @@ def _decompilation_line(summary: dict[str, Any]) -> str:
     if summary["errors_count"]:
         line += f"; {summary['errors_count']} classes or methods failed to decompile and were not analyzed"
     return line
+
+
+def _allow_backup(apk_payload: dict[str, Any], attack_surface: dict[str, Any]) -> bool:
+    # Badging never shows allowBackup, so the manifest decides; without it, report the platform default (true).
+    application = attack_surface.get("application") or {}
+    if isinstance(application.get("allow_backup"), bool):
+        return application["allow_backup"]
+    return True if apk_payload.get("allow_backup") is None else bool(apk_payload["allow_backup"])
 
 
 _SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}

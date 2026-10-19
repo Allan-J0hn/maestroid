@@ -1,0 +1,17 @@
+package: name='com.maestroid.testapp' versionCode='1' versionName='1.0-fixture' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
+minSdkVersion:'24'
+targetSdkVersion:'37'
+application-label:'maestroid fixture'
+application: label='maestroid fixture' icon=''
+launchable-activity: name='com.maestroid.testapp.MainActivity'  label='' icon=''
+feature-group: label=''
+  uses-feature: name='android.hardware.faketouch'
+  uses-implied-feature: name='android.hardware.faketouch' reason='default feature for all apps'
+main
+other-activities
+other-receivers
+other-services
+supports-screens: 'small' 'normal' 'large' 'xlarge'
+supports-any-density: 'true'
+locales: '--_--'
+densities: '160'

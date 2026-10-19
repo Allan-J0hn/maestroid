@@ -70,6 +70,7 @@ class ManifestAnalysisSkill(Skill):
         payload = self._default_payload()
         if document is None or document.manifest is None:
             payload["notes"] = "aapt/aapt2/apkanalyzer unavailable or failed; manifest analysis is partial."
+            payload["application"] = {"allow_backup": True, "allow_backup_reason": "manifest_unavailable"}
             payload["tooling"] = tooling
             return SkillResult(status="partial", structured_payload=payload, meta=self._meta("manifest-parser-partial"))
 

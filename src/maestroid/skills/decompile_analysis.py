@@ -25,6 +25,10 @@ _ERROR_COUNT = re.compile(r"finished with errors, count: (\d+)")
 _LOAD_ERROR_COUNT = re.compile(r"Loading finished with errors! Count: (\d+)")
 _FAILED_NODE = re.compile(r"^ERROR -\s+(Method|Class|Field): (.+)$")
 
+# jadx reads <input>.jobf next to the APK by default, which renames classes; "ignore" neither reads nor writes it.
+# "--log-level error" prints the per-node errors report that the default progress level hides.
+JADX_DECOMPILE_FLAGS = ("--show-bad-code", "--no-imports", "--deobf", "--deobf-cfg-file-mode", "ignore", "--log-level", "error")
+
 
 class DecompileAnalysisSkill(Skill):
     meta = SkillMeta(name="decompile-analysis")
@@ -72,18 +76,7 @@ class DecompileAnalysisSkill(Skill):
         output = ""
         if jadx_bin is not None:
             timeout = _timeout_seconds()
-            command = [
-                jadx_bin,
-                "--show-bad-code",
-                "--no-imports",
-                "--deobf",
-                # Prints the per-node errors report that the default progress level hides.
-                "--log-level",
-                "error",
-                "-d",
-                str(source_root),
-                str(self.apk_path),
-            ]
+            command = [jadx_bin, *JADX_DECOMPILE_FLAGS, "-d", str(source_root), str(self.apk_path)]
             tooling.update({"command": command, "timeout_seconds": timeout})
             try:
                 completed = subprocess.run(

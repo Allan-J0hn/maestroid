@@ -1,0 +1,5 @@
+Binary APK
+Package name=com.example.backupref id=7f
+  type bool id=01 entryCount=1
+    resource 0x7f010000 bool/allow_backup
+      () false

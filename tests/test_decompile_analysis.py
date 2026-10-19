@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import stat
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from maestroid.cli import _collect_tooling_snapshot
 from maestroid.contracts import validate_skill_output
 from maestroid.models import RunContext
 from maestroid.skills.decompile_analysis import DecompileAnalysisSkill
@@ -88,6 +90,16 @@ def test_exit_code_3_is_a_completed_decompilation_with_recorded_errors(tmp_path:
     assert jadx["failed_nodes"] == ["Method: com.example.Main.parse(byte[]):int", "Class: com.example.Helper"]
     assert jadx["version_matches_lock"] is True
     assert jadx["command"][jadx["command"].index("--log-level") + 1] == "error"
+    # A .jobf map next to the APK would rename classes; jadx must neither read nor write one.
+    assert jadx["command"][jadx["command"].index("--deobf-cfg-file-mode") + 1] == "ignore"
+
+
+def test_run_manifest_records_the_jadx_flags_that_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_fake_jadx(tmp_path, monkeypatch, "ok")
+    _, jadx = _run(tmp_path)
+
+    recorded = _collect_tooling_snapshot(SimpleNamespace(payloads={}))["jadx"]["commands"]["decompile"]
+    assert recorded == [*jadx["command"][1:-3], "-d", "<out_dir>", "<apk>"]
 
 
 def test_clean_exit_is_executed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
