@@ -111,3 +111,54 @@ def test_bundle_and_dataflow_attribute_the_same_class_the_same_way(tmp_path: Pat
         assert bundle.ownership_index.for_class_name(class_name).kind == kind
     assert bundle.ownership_index.for_class_name("androidx.core.Lib").kind == "third_party"
     assert dataflow["tooling"]["ownership_library_list"] == default_library_list().provenance()
+
+
+RENAMED_PAYLOADS = {
+    "apk-unpack": {"package_name": "uk.co.example.bank"},
+    "decompile-analysis": {
+        "package_renames": [
+            {"original": "uk.co", "renamed": "uk.p3005co"},
+            {"original": "uk.co.example.bank.ui", "renamed": "uk.p3005co.example.bank.p012ui"},
+            {"original": "com.example.ab", "renamed": "com.example.p000ab"},
+            {"original": "kotlin.io", "renamed": "kotlin.p000io"},
+        ]
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("class_name", "kind", "reason"),
+    [
+        # Renamed by jadx, under the application ID once mapped back.
+        ("uk.p3005co.example.bank.Main", "first_party", "matches-app-package-prefix-renamed"),
+        ("uk.p3005co.example.bank.p012ui.Screen", "first_party", "matches-app-package-prefix-renamed"),
+        # Renamed, but not under the application ID: unchanged.
+        ("uk.p3005co.other.Main", "unknown", "no-package-context"),
+        ("com.example.p000ab.Main", "unknown", "no-package-context"),
+        ("kotlin.p000io.ConsoleKt", "third_party", "matches-known-library-prefix"),
+        # Not renamed: unchanged.
+        ("uk.co.example.bank.Main", "first_party", "matches-app-package-prefix"),
+        ("p000.tdc", "unknown", "no-package-context"),
+    ],
+)
+def test_application_id_matches_original_package_names(class_name: str, kind: str, reason: str) -> None:
+    context = OwnershipContext.from_payloads(RENAMED_PAYLOADS)
+    attribution = context.attribute(class_name)
+    assert (attribution.kind, attribution.reason) == (kind, reason)
+
+
+def test_original_name_maps_the_longest_renamed_prefix() -> None:
+    context = OwnershipContext.from_payloads(RENAMED_PAYLOADS)
+    assert context.original_name("uk.p3005co.example.bank.p012ui.Screen") == "uk.co.example.bank.ui.Screen"
+    assert context.original_name("uk.p3005co.Top") == "uk.co.Top"
+    assert context.original_name("com.example.Main") == "com.example.Main"
+
+
+def test_without_package_renames_attribution_is_unchanged() -> None:
+    renamed = OwnershipContext.from_payloads(RENAMED_PAYLOADS)
+    plain = OwnershipContext.from_payloads({"apk-unpack": RENAMED_PAYLOADS["apk-unpack"]})
+    assert plain.original_packages == {}
+    assert plain.attribute("uk.p3005co.example.bank.Main").kind == "unknown"
+    for name in ("uk.co.example.bank.Main", "kotlin.p000io.ConsoleKt", "androidx.core.Foo", "resources/res/values/x.xml"):
+        assert renamed.attribute(name) == plain.attribute(name)
+

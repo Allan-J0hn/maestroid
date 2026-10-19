@@ -69,15 +69,41 @@ class OwnershipContext:
 
     app_package: str
     library_list: LibraryList
+    # jadx package name -> original package name, from the decompile payload's package_renames.
+    original_packages: Mapping[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_payloads(cls, payloads: Mapping[str, object], library_list: LibraryList | None = None) -> OwnershipContext:
         apk_payload = payloads.get("apk-unpack")
         app_package = str(apk_payload.get("package_name", "")).strip() if isinstance(apk_payload, Mapping) else ""
-        return cls(app_package=app_package, library_list=library_list or default_library_list())
+        decompile_payload = payloads.get("decompile-analysis")
+        renames = decompile_payload.get("package_renames", []) if isinstance(decompile_payload, Mapping) else []
+        original_packages = {
+            str(entry["renamed"]): str(entry["original"])
+            for entry in renames
+            if isinstance(entry, Mapping) and entry.get("renamed") and entry.get("original")
+        }
+        return cls(app_package=app_package, library_list=library_list or default_library_list(), original_packages=original_packages)
 
     def attribute(self, class_name: str) -> OwnershipAttribution:
-        return attribute_class(class_name, self.app_package, self.library_list.third_party_prefixes)
+        attribution = attribute_class(class_name, self.app_package, self.library_list.third_party_prefixes)
+        if attribution.kind == "first_party" or not self.app_package or not self.original_packages:
+            return attribution
+        # jadx --deobf renames short and colliding package segments (uk.co -> uk.p3005co), so the application ID is
+        # also matched against the class's original name. No other rule uses it.
+        original = self.original_name(class_name)
+        if original != class_name and (original == self.app_package or original.startswith(f"{self.app_package}.")):
+            return OwnershipAttribution(class_name, attribution.package_prefix, "first_party", "matches-app-package-prefix-renamed")
+        return attribution
+
+    def original_name(self, class_name: str) -> str:
+        """The class name with the longest renamed package prefix mapped back to its original name."""
+        segments = class_name.split(".")
+        for depth in range(len(segments) - 1, 0, -1):
+            original = self.original_packages.get(".".join(segments[:depth]))
+            if original is not None:
+                return ".".join([original, *segments[depth:]])
+        return class_name
 
 
 @dataclass(frozen=True)
