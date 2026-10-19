@@ -131,6 +131,31 @@ def test_dataflow_analysis_prioritizes_first_party_paths(tmp_path: Path) -> None
     assert result.structured_payload["coverage"]["first_party_candidate_flows"] >= len(flows)
 
 
+def test_dataflow_analysis_keeps_unknown_flows_after_first_party_ones(tmp_path: Path) -> None:
+    source_root = tmp_path / "decompiled"
+    flow_body = ["  public void run() {", "    Intent i = getIntent();", "    Log.d(\"dbg\", i.toString());", "  }", "}"]
+    # Sorted by path, the unknown class comes before the first-party one; ranking puts first-party first.
+    for relative, class_name in [
+        ("com/example/Feature.java", "Feature"),
+        ("android/support/v4/Noise.java", "Noise"),
+        ("a/b/Obfuscated.java", "Obfuscated"),
+    ]:
+        path = source_root / "sources" / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join([f"public class {class_name} {{", *flow_body]), encoding="utf-8")
+
+    context = _make_context(tmp_path, source_root)
+    context.payloads["apk-unpack"] = {"package_name": "com.example"}
+    payload = DataflowAnalysisSkill().run(context).structured_payload
+
+    assert [(flow["ownership"], flow["sink_location"]["class_name"]) for flow in payload["flows"]] == [
+        ("first_party", "com.example.Feature"),
+        ("unknown", "a.b.Obfuscated"),
+    ]
+    coverage = payload["coverage"]
+    assert (coverage["raw_candidate_flows"], coverage["retained_flows"], coverage["ownership_excluded_flows"]) == (3, 2, 1)
+
+
 def test_dataflow_analysis_names_classes_relative_to_jadx_sources_dir(tmp_path: Path) -> None:
     source_root = tmp_path / "decompiled"
     source_root.mkdir(parents=True, exist_ok=True)

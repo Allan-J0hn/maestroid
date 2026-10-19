@@ -756,16 +756,12 @@ class DataflowAnalysisSkill(Skill):
         if not app_package:
             return flows
 
+        # Third-party flows are dropped when any other flow exists. Unknown flows are kept, after the first-party
+        # ones: unknown code (obfuscated packages in particular) mixes app and library code.
         first_party_flows = [flow for flow in flows if flow.get("ownership") == "first_party"]
-        if first_party_flows:
-            return first_party_flows
-
-        non_framework = [
-            flow
-            for flow in flows
-            if flow.get("ownership") != "third_party"
-        ]
-        return non_framework if non_framework else flows
+        unknown_flows = [flow for flow in flows if flow.get("ownership") not in {"first_party", "third_party"}]
+        retained = first_party_flows + unknown_flows
+        return retained if retained else flows
 
     def _count_flows_by_ownership(self, flows: list[dict], ownership: str) -> int:
         return sum(1 for flow in flows if flow.get("ownership") == ownership)
