@@ -14,9 +14,11 @@ releases yet; the package version is 0.1.0.
 - Run manifest artifact provenance and evidence loop, the `apk-overview.md` report, profile-backed dataflow analysis with structured flow evidence, and evaluation harnesses for detectors, findings and dataflow (`make evaluate`).
 - jadx 1.5.6 support in the decompile stage: `executed_with_errors`, `no_sources` and `timed_out` outcomes, error count and failed nodes from jadx's error report, a configurable timeout (`MAESTROID_JADX_TIMEOUT_SECONDS`), and a strict-mode check against the locked jadx version.
 - Reports state the decompilation status and how many classes or methods jadx could not decompile.
+- CI runs the pytest suite on Python 3.12 and 3.15 (`.github/workflows/tests.yml`).
 - `AGENTS.md` and `CLAUDE.md` agent instructions, Claude Code review subagents (`.claude/agents/`) and review skills (`.claude/skills/`), and this changelog.
 
 ### Changed
+- Python 3.12 is the minimum supported version (was 3.11), matching the strict runtime image; the contract validation workflow runs on 3.12.
 - jadx is pinned to 1.5.6. `tools/toolchain.lock.json` holds its version, release URL and SHA-256 and is the single source for the strict runtime image and CI, which no longer use the `JADX_1_5_0_SHA256` secret.
 - The default decompile timeout is 1800 seconds instead of 300.
 - Manifest analysis prefers aapt, falls back to aapt2, and uses apkanalyzer only when both fail; resource dumps are streamed.

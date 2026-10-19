@@ -5,7 +5,7 @@ Instructions for coding agents (Codex, Claude Code and others) working in this r
 
 ## Project
 
-maestroid is a deterministic static security analysis pipeline for Android APKs, written in Python (3.11+).
+maestroid is a deterministic static security analysis pipeline for Android APKs, written in Python (3.12+).
 The runtime path is: CLI (`src/maestroid/cli.py`) → workflow engine (`src/maestroid/workflow_engine.py`,
 `workflows/maestroid.workflow.json`) → registered skills (`src/maestroid/registry.py`, `src/maestroid/skills/`)
 → `findings.json`, `report.md`, `apk-overview.md`, `run_manifest.json`.
@@ -28,7 +28,7 @@ Layout:
 - Validators, all expected to pass: `python scripts/validate_openclaw_contracts.py`, `python scripts/validate_skill_fixtures.py`, `python scripts/validate_skill_packages.py`, `python scripts/validate_rule_family_packs.py`.
 - Run the pipeline: `.venv/bin/python -m maestroid.cli <apk> --output-dir <dir> [--enable-dataflow] [--strict-tools]`.
 
-CI (`.github/workflows/`) runs the contract validators and a strict container scan; it does not run pytest, so run `make test` before pushing.
+CI (`.github/workflows/`) runs the contract validators, a strict container scan and pytest on Python 3.12 and 3.15. CI has no aapt or aapt2, so the live-tool tests skip there; run `make test` with `AAPT_BIN` set before pushing manifest changes.
 
 ## External tools
 
@@ -44,7 +44,7 @@ CI (`.github/workflows/`) runs the contract validators and a strict container sc
 - Ground format and semantics decisions in real tool output. Test fixtures that imitate aapt, aapt2 or jadx output must be produced by those tools (see `scripts/build_manifest_fixtures.py`); do not hand-write tool output.
 - Validate behavior changes on real APKs, not only unit tests, and report measured effects. Never commit third-party APKs, decompiled code or dumps from them.
 - Rule changes go into `rules/families/*.json`, then regenerate with `python scripts/generate_rule_pack_from_families.py`; never edit `rules/rule-pack-v1.json` by hand. Severity tiers for exported components live in the rule's `exposure_policy`.
-- Keep changes small and match the surrounding code's style, naming and comment density. Keep code compatible with Python 3.11 (CI uses 3.11).
+- Keep changes small and match the surrounding code's style, naming and comment density. Keep code compatible with Python 3.12, the minimum version (`requires-python` in `pyproject.toml`, and the `python3` of the strict container); CI also tests 3.15.
 - When a change crosses into an area beyond the task, say so instead of expanding scope silently.
 - Treat APKs as untrusted input. Scope is defensive analysis only: no exploit generation or offensive automation.
 

@@ -73,7 +73,7 @@ What this means in practice:
 
 ## Environment Setup (Recommended)
 
-This project targets **Python 3.11+**.
+This project targets **Python 3.12+** (the `python3` of the strict runtime image, ubuntu:24.04). CI tests 3.12 and 3.15.
 
 Bootstrap or refresh the local virtual environment:
 
@@ -81,10 +81,10 @@ Bootstrap or refresh the local virtual environment:
 make env
 ```
 
-If `python3.11` is not on your `PATH`, pass an explicit interpreter:
+If `python3.12` is not on your `PATH`, pass an explicit interpreter:
 
 ```bash
-make env PYTHON_BIN=/path/to/python3.11
+make env PYTHON_BIN=/path/to/python3.12
 ```
 
 Activate for interactive development:
@@ -100,6 +100,8 @@ make reinstall
 ```
 
 Because the package is installed in editable mode, most Python source edits do not require reinstalling. Use `make reinstall` when you change packaging metadata, entrypoints, or dependencies.
+
+CI runs the full pytest suite on Python 3.12 and 3.15 (`.github/workflows/tests.yml`); the live aapt tests skip there.
 
 Run deterministic replay test:
 
@@ -142,7 +144,7 @@ To change the jadx version, update `version`, `version_regex`, `release_url` and
 - The decompile timeout defaults to 1800 seconds; set `MAESTROID_JADX_TIMEOUT_SECONDS` to change it. A timeout is reported as `timed_out` and the partial source tree is not treated as complete.
 - The jadx launcher lets the JVM use up to 70% of system memory (about 22 GB peak on the largest corpus APK). When running several decompilations in parallel, cap the heap through the environment, for example `JADX_OPTS="-Xmx8g"`.
 
-Run CI workflows from terminal:
+Run CI workflows from terminal (targets: `strict`, `validate`, `tests`, or `all` for the three):
 
 ```bash
 chmod +x scripts/ci-run.sh
@@ -159,10 +161,13 @@ make ci-list TARGET=all
 make ci-watch TARGET=all
 make ci-run-strict REF=main
 make ci-run-validate REF=main
+make ci-run-tests REF=main
 make ci-list-strict
 make ci-list-validate
+make ci-list-tests
 make ci-watch-strict
 make ci-watch-validate
+make ci-watch-tests
 ```
 
 Copy local tool env template:

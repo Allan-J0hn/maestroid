@@ -3,18 +3,20 @@ set -euo pipefail
 
 STRICT_WORKFLOW="strict-container-scan.yml"
 VALIDATE_WORKFLOW="validate-openclaw-contracts.yml"
+TESTS_WORKFLOW="tests.yml"
 
 usage() {
   cat <<'EOF'
 Usage:
-  scripts/ci-run.sh run [strict|validate|all] [ref]
-  scripts/ci-run.sh list [strict|validate|all]
-  scripts/ci-run.sh watch [strict|validate|all]
+  scripts/ci-run.sh run [strict|validate|tests|all] [ref]
+  scripts/ci-run.sh list [strict|validate|tests|all]
+  scripts/ci-run.sh watch [strict|validate|tests|all]
 
 Examples:
   scripts/ci-run.sh run all main
   scripts/ci-run.sh list strict
   scripts/ci-run.sh watch validate
+  scripts/ci-run.sh watch tests
 EOF
 }
 
@@ -63,9 +65,11 @@ case "$ACTION" in
     case "$TARGET" in
       strict) run_one "$STRICT_WORKFLOW" "$REF" ;;
       validate) run_one "$VALIDATE_WORKFLOW" "$REF" ;;
+      tests) run_one "$TESTS_WORKFLOW" "$REF" ;;
       all)
         run_one "$STRICT_WORKFLOW" "$REF"
         run_one "$VALIDATE_WORKFLOW" "$REF"
+        run_one "$TESTS_WORKFLOW" "$REF"
         ;;
       *) usage; exit 1 ;;
     esac
@@ -74,11 +78,14 @@ case "$ACTION" in
     case "$TARGET" in
       strict) list_one "$STRICT_WORKFLOW" ;;
       validate) list_one "$VALIDATE_WORKFLOW" ;;
+      tests) list_one "$TESTS_WORKFLOW" ;;
       all)
         echo "--- Strict Container Scan ---"
         list_one "$STRICT_WORKFLOW"
         echo "--- Validate OpenClaw Contracts ---"
         list_one "$VALIDATE_WORKFLOW"
+        echo "--- Tests ---"
+        list_one "$TESTS_WORKFLOW"
         ;;
       *) usage; exit 1 ;;
     esac
@@ -87,11 +94,14 @@ case "$ACTION" in
     case "$TARGET" in
       strict) watch_one "$STRICT_WORKFLOW" ;;
       validate) watch_one "$VALIDATE_WORKFLOW" ;;
+      tests) watch_one "$TESTS_WORKFLOW" ;;
       all)
         echo "Watching latest Strict Container Scan run"
         watch_one "$STRICT_WORKFLOW"
         echo "Watching latest Validate OpenClaw Contracts run"
         watch_one "$VALIDATE_WORKFLOW"
+        echo "Watching latest Tests run"
+        watch_one "$TESTS_WORKFLOW"
         ;;
       *) usage; exit 1 ;;
     esac
