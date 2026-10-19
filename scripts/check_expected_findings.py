@@ -252,18 +252,26 @@ def _check_findings(expected: dict[str, Any], findings: list[dict[str, Any]], er
         errors.append(f"missing finding: {key[0]} {key[1]} (expected {want[key]}, found {got[key]})")
     for key, count in sorted((got - want).items()):
         errors.append(f"unexpected finding: {key[0]} {key[1]} (expected {want[key]}, found {got[key]})")
+    slots_by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for entry in entries:
-        key = expected_key(entry)
+        slots_by_key.setdefault(expected_key(entry), []).extend([entry] * entry["count"])
+    for key, slots in sorted(slots_by_key.items()):
+        label = f"{key[0]} {key[1]}"
+        # One rule can fire several times in one class; markers tell those findings apart, one expected slot each.
+        slots = sorted(slots, key=lambda entry: not entry.get("marker"))
         for finding in (item for item in actual if finding_key(item) == key):
-            label = f"{key[0]} {key[1]}"
+            entry = next((slot for slot in slots if not slot.get("marker") or slot["marker"] in snippet(finding)), None)
+            if entry is None:
+                markers = " or ".join(repr(slot["marker"]) for slot in slots) or "an expected marker"
+                errors.append(f"finding {label}: snippet lacks {markers}")
+                continue
+            slots.remove(entry)
             if finding["severity"] != entry["severity"]:
                 errors.append(f"finding {label}: severity {finding['severity']!r}, expected {entry['severity']!r}")
             if finding["title"] != entry["title"]:
                 errors.append(f"finding {label}: title {finding['title']!r}, expected {entry['title']!r}")
             if "confidence" in entry and not math.isclose(finding["confidence"], entry["confidence"], abs_tol=1e-9):
                 errors.append(f"finding {label}: confidence {finding['confidence']!r}, expected {entry['confidence']!r}")
-            if entry.get("marker") and entry["marker"] not in snippet(finding):
-                errors.append(f"finding {label}: snippet lacks {entry['marker']!r}")
 
 
 def _check_dataflow(expected: dict[str, Any], findings: list[dict[str, Any]], errors: list[str], warnings: list[str]) -> None:

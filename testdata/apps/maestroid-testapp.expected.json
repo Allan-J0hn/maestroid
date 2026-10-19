@@ -110,11 +110,16 @@
     {"rule_id": "MST-WEBVIEW-002", "class_name": "com.maestroid.testapp.DeepLinkWebActivity", "count": 1, "severity": "high", "title": "addJavascriptInterface usage", "ground_truth": "tp", "jadx_line": "webView.addJavascriptInterface(new com.maestroid.testapp.FixtureJsBridge(), \"maestroidFixtureBridge\");", "note": "The finding's snippet is the rule summary, not the code line."},
     {"rule_id": "MST-CRYPTO-001", "class_name": "com.maestroid.testapp.WeakCryptoSamples", "count": 1, "severity": "high", "title": "Weak digest algorithm usage", "ground_truth": "tp", "marker": "getInstance(\"MD5\")", "jadx_line": "byte[] bArrDigest = java.security.MessageDigest.getInstance(\"MD5\").digest(input);"},
     {"rule_id": "MST-CRYPTO-002", "class_name": "com.maestroid.testapp.WeakCryptoSamples", "count": 1, "severity": "high", "title": "Insecure cipher mode usage", "ground_truth": "tp", "marker": "\"AES/ECB/PKCS5Padding\"", "jadx_line": "javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance(\"AES/ECB/PKCS5Padding\");"},
+    {"rule_id": "MST-CRYPTO-002", "class_name": "com.maestroid.testapp.WeakCryptoSamples", "count": 1, "severity": "high", "title": "Insecure cipher mode usage", "ground_truth": "tp", "marker": "getInstance(\"AES\")", "jadx_line": "javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance(\"AES\");", "note": "A bare algorithm name uses the provider's default mode, ECB for AES on Android."},
+    {"rule_id": "MST-RANDOM-001", "class_name": "com.maestroid.testapp.WeakCryptoSamples", "count": 1, "severity": "low", "title": "Potential weak random number usage", "ground_truth": "tp", "marker": "new java.util.Random()", "jadx_line": "return new java.util.Random().nextInt();"},
     {"rule_id": "MST-LOG-001", "class_name": "com.maestroid.testapp.TokenLogger", "count": 1, "severity": "medium", "title": "Potential sensitive logging", "ground_truth": "tp", "marker": "\"session token=\"", "jadx_line": "android.util.Log.d(\"MaestroidFixture\", \"session token=\" + sessionToken);"},
     {"rule_id": "MST-SSL-001", "class_name": "org.maestroidfixture.shared.TrustAllManager", "count": 1, "severity": "high", "title": "Potential insecure trust manager override", "ground_truth": "tp", "marker": "checkServerTrusted(", "jadx_line": "public void checkServerTrusted(java.security.cert.X509Certificate[] x509CertificateArr, java.lang.String str) {", "note": "The rule matches any checkServerTrusted override, safe ones included; here the override really accepts every certificate."},
+    {"rule_id": "MST-FILE-001", "class_name": "org.maestroidfixture.shared.LegacyFileStore", "count": 1, "severity": "high", "title": "Insecure file mode usage", "ground_truth": "tp", "marker": "openFileOutput(\"legacy.txt\", 1)", "jadx_line": "java.io.FileOutputStream fileOutputStreamOpenFileOutput = context.openFileOutput(\"legacy.txt\", 1);", "note": "javac inlines Context.MODE_WORLD_READABLE; the rule matches the literal world-readable mode."},
     {"rule_id": "MST-SECRET-001", "class_name": "com.maestroid.testapp.FixtureConfig", "count": 1, "severity": "high", "title": "Potential hardcoded credential", "ground_truth": "tp", "marker": "MAESTROID-FAKE-KEY-0000", "jadx_line": "private final java.lang.String apiKey = \"MAESTROID-FAKE-KEY-0000\";", "note": "Obviously fake value; never a real credential."}
   ],
-  "third_party_findings": [],
+  "third_party_findings": [
+    {"rule_id": "MST-RANDOM-001", "class_name": "kotlin.random.FallbackThreadLocalRandom", "count": 1, "severity": "low", "title": "Potential weak random number usage", "ground_truth": "tp", "marker": "new java.util.Random()", "jadx_line": "return new java.util.Random();", "note": "kotlin-stdlib's fallback for kotlin.random.Random on old Android; a real java.util.Random, not used for security. Rule-pack findings carry the rule's confidence (0.72) whatever the ownership."}
+  ],
   "dataflow": {
     "expected_flows": [
       {"rule_id": "MST-DATAFLOW-001", "class_name": "com.maestroid.testapp.ShareTargetActivity", "method_name": "onCreate", "source": "intent", "sink": "logs", "count": 1, "ground_truth": "tp", "jadx_line": "android.util.Log.d(\"MaestroidFixture\", \"shared note=\" + getIntent().getStringExtra(\"android.intent.extra.TEXT\"));", "note": "jadx inlines the local, so source and sink are on one line. Severity is not asserted: it follows confidence, which depends on ownership."},
@@ -138,34 +143,6 @@
   ],
   "known_gaps": [
     {
-      "id": "random-001-fully-qualified",
-      "rule_id": "MST-RANDOM-001",
-      "class_name": "com.maestroid.testapp.WeakCryptoSamples",
-      "planted": "java.util.Random().nextInt()",
-      "jadx_line": "return new java.util.Random().nextInt();",
-      "reason": "maestroid runs jadx with --no-imports, which prints the fully qualified java.util.Random; the rule pattern new\\s+Random\\s*\\( needs the simple name.",
-      "follow_up": "rule fix in rules/families/crypto-randomness-v1.json (separate task)"
-    },
-    {
-      "id": "file-001-inlined-constant",
-      "rule_id": "MST-FILE-001",
-      "class_name": "org.maestroidfixture.shared.LegacyFileStore",
-      "planted": "context.openFileOutput(\"legacy.txt\", Context.MODE_WORLD_READABLE)",
-      "jadx_line": "java.io.FileOutputStream fileOutputStreamOpenFileOutput = context.openFileOutput(\"legacy.txt\", 1);",
-      "reason": "javac inlines the int constant and jadx 1.5.6 prints the literal 1, so MODE_WORLD_(READABLE|WRITABLE) never appears. The dataflow external_storage source (MODE_WORLD_) has the same blind spot.",
-      "follow_up": "rule fix (match the mode argument of openFileOutput/getSharedPreferences) in a separate task"
-    },
-    {
-      "id": "crypto-002-implicit-ecb",
-      "rule_id": "MST-CRYPTO-002",
-      "class_name": "com.maestroid.testapp.WeakCryptoSamples",
-      "marker": "getInstance(\"AES\")",
-      "planted": "Cipher.getInstance(\"AES\")",
-      "jadx_line": "javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance(\"AES\");",
-      "reason": "\"AES\" without mode defaults to ECB on Android; the rule pattern only matches an explicit AES/ECB transformation.",
-      "follow_up": "rule extension (separate task)"
-    },
-    {
       "id": "secret-001-string-resource",
       "rule_id": "MST-SECRET-001",
       "marker": "MAESTROID-FAKE-RESOURCE-KEY-0000",
@@ -178,8 +155,8 @@
   "pipeline_known_issues": [],
   "summary": {
     "note": "Observed totals, for reference. The checker does not compare them: the dataflow finding's severity depends on ownership.",
-    "with_dataflow": {"total_findings": 20, "by_severity": {"critical": 0, "high": 8, "medium": 7, "low": 3, "info": 2}},
-    "without_dataflow": {"total_findings": 18, "by_severity": {"critical": 0, "high": 6, "medium": 7, "low": 3, "info": 2}}
+    "with_dataflow": {"total_findings": 24, "by_severity": {"critical": 0, "high": 10, "medium": 7, "low": 5, "info": 2}},
+    "without_dataflow": {"total_findings": 22, "by_severity": {"critical": 0, "high": 8, "medium": 7, "low": 5, "info": 2}}
   },
   "source_tree_sha256": "e7712cd5a76fb6d9cb16670a28403ed6a69b1ff5b04bff2eefa921ad5f4f3143",
   "source_tree_sha256_note": "scripts/check_expected_findings.py --print-source-tree-sha256: sha256 over sorted relative paths and file hashes of the files git lists under build.source_dir, README.md excluded.",
