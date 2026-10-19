@@ -30,6 +30,20 @@ jobs:
             "$IMAGE_NAME" \
             python3 scripts/verify_toolchain_lock.py
 
+      # The apt packages in the image are not pinned; record what this run used.
+      - name: Record container runtime
+        run: |
+          docker run --rm "$IMAGE_NAME" \
+            /bin/bash -lc "nproc; java -version 2>&1; python3 --version; dpkg-query -W aapt apksigner openjdk-17-jre-headless"
+
+      # jadx reads <apk>.jobf next to its input, which would change the decompiled names.
+      - name: Check for stale jadx maps
+        run: |
+          if compgen -G "testdata/apps/*.jobf" > /dev/null; then
+            echo "Stale jadx map next to the test app:"; ls testdata/apps/*.jobf; exit 1
+          fi
+
+      # The test app is the ground-truth fixture (testdata/apps/); a copy is scanned so nothing lands next to it.
       - name: Run strict mode scan in container
         run: |
           docker run --rm \
@@ -40,13 +54,24 @@ jobs:
             -e JADX_BIN=/usr/local/bin/jadx \
             -e MAESTROID_STRICT_TOOLS=1 \
             "$IMAGE_NAME" \
-            /bin/bash -lc "PYTHONPATH=src python3 -m maestroid.cli sample.apk --strict-tools --output-dir out-ci"
+            /bin/bash -lc "mkdir -p /tmp/scan && cp testdata/apps/maestroid-testapp.apk /tmp/scan/ \
+              && PYTHONPATH=src python3 -m maestroid.cli /tmp/scan/maestroid-testapp.apk --strict-tools --enable-dataflow --output-dir out-ci"
+
+      - name: Check expected findings in container
+        run: |
+          docker run --rm \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            "$IMAGE_NAME" \
+            python3 scripts/check_expected_findings.py --output-dir out-ci
 
       - name: Upload strict scan artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: maestroid-strict-scan-artifacts
           path: |
             out-ci/findings.json
             out-ci/report.md
+            out-ci/apk-overview.md
             out-ci/run_manifest.json

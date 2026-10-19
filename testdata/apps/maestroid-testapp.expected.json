@@ -1,0 +1,235 @@
+{
+  "schema_version": 1,
+  "description": "Ground truth for testdata/apps/maestroid-testapp.apk. Every detector-relevant feature in the app is planted on purpose; the results below were observed with jadx 1.5.6 and aapt/aapt2 build-tools 36.0.0 and checked by hand against the decompiled source. Class names are written without jadx's 'sources.' prefix. Never key on file_path or finding_id.",
+  "apk": {
+    "path": "testdata/apps/maestroid-testapp.apk",
+    "sha256": "e6eb4af32e1ecb7f00cba9f49446e860a9226eab3c928d5a89d638169f4e562e",
+    "size_bytes": 663093,
+    "package_name": "com.maestroid.testapp",
+    "version_code": "1",
+    "version_name": "1.0-fixture",
+    "min_sdk": 24,
+    "target_sdk": 37,
+    "debuggable": false,
+    "signing": {
+      "schemes": ["v2"],
+      "cert_sha256": "4053d3522b0a13372716a4e341f1acc12b49176d13a35c6f48feaf87fa6c2e7e",
+      "cert_subject": "CN=maestroid test fixture DO NOT TRUST, O=maestroid"
+    }
+  },
+  "build": {
+    "command": "scripts/build_test_app.sh",
+    "source_dir": "testdata/apps/maestroid-testapp",
+    "gradle": "9.6.0",
+    "gradle_distribution_sha256": "bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01",
+    "gradle_wrapper_jar_sha256": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+    "android_gradle_plugin": "9.4.0",
+    "kotlin_gradle_plugin": "2.3.20",
+    "kotlin_stdlib": "2.3.20",
+    "jetbrains_annotations": "13.0",
+    "jdk": "Temurin 21.0.12.1",
+    "compile_sdk": 37,
+    "minify": false,
+    "reproducibility": "Four clean builds on one machine produced the same SHA-256. Other JDK or Kotlin versions may change the dex; a rebuilt APK is committed only with a rescan and updated expectations."
+  },
+  "scan": {
+    "cli_args": ["--strict-tools", "--enable-dataflow"],
+    "jadx_version": "1.5.6",
+    "exploitability_profile": "default",
+    "dataflow_profile": "android-default",
+    "manifest_sources": ["aapt-xmltree", "aapt2-xmltree"]
+  },
+  "run": {
+    "terminal_state": "completed_review_required",
+    "strict_tools": true,
+    "skill_runs": {
+      "apk-unpack": {"status": "success", "command_signature": "zipfile-inspect+manifest-badging+apksigner-certs"},
+      "manifest-analysis": {"status": "success", "command_signature": ["manifest-aapt-xmltree", "manifest-aapt2-xmltree"]},
+      "decompile-analysis": {"status": "success", "command_signature": "jadx-executed_with_errors"},
+      "rule-engine": {"status": "success"},
+      "secrets-scan": {"status": "success"},
+      "dataflow-analysis": {"status": "success"},
+      "findings-normalizer": {"status": "success"},
+      "risk-scorer": {"status": "success"},
+      "llm-triage": {"status": "success"},
+      "report-generator": {"status": "success"}
+    },
+    "decompile": {
+      "exit_code": 3,
+      "java_files": 764,
+      "load_errors_count": 0,
+      "errors_count_observed": [6, 7],
+      "errors_count_note": "Not deterministic: 6 in 11 of 14 scans, 7 in 3, with an identical failed_nodes list. Assert failed_nodes, not errors_count.",
+      "failed_nodes_note": "A failed node in a first-party package fails the check. Differences in these third-party nodes only warn until a container run confirms them on OpenJDK 17 and the CI runner's CPU count.",
+      "failed_nodes": [
+        "Class: kotlin.sequences.SequencesKt__SequenceBuilderKt",
+        "Method: kotlin.collections.SlidingWindowKt.windowedIterator.1.invokeSuspend(java.lang.Object):java.lang.Object",
+        "Method: kotlin.coroutines.intrinsics.IntrinsicsKt__IntrinsicsJvmKt$createCoroutineFromSuspendFunction$1.invokeSuspend(java.lang.Object):java.lang.Object",
+        "Method: kotlin.coroutines.intrinsics.IntrinsicsKt__IntrinsicsJvmKt$createCoroutineFromSuspendFunction$2.invokeSuspend(java.lang.Object):java.lang.Object",
+        "Method: kotlin.io.path.PathTreeWalk.bfsIterator.1.invokeSuspend(java.lang.Object):java.lang.Object",
+        "Method: kotlin.io.path.PathTreeWalk.dfsIterator.1.invokeSuspend(java.lang.Object):java.lang.Object"
+      ]
+    }
+  },
+  "manifest_facts": {
+    "cleartext_traffic_permitted": true,
+    "warnings": [],
+    "application": {"package": "com.maestroid.testapp", "min_sdk": 24, "target_sdk": 37},
+    "reference_resolution": {"references_seen": 2, "references_unresolved": 0, "resource_table_loaded": true},
+    "components": {
+      "com.maestroid.testapp.MainActivity": {"type": "activity", "exported": true, "exported_reason": "explicit", "enabled": true, "permission": null},
+      "com.maestroid.testapp.ExportedNoFilterActivity": {"type": "activity", "exported": true, "exported_reason": "explicit", "enabled": true, "permission": null},
+      "com.maestroid.testapp.DeepLinkWebActivity": {"type": "activity", "exported": true, "exported_reason": "explicit", "enabled": true, "permission": null},
+      "com.maestroid.testapp.BrowsableNoDataActivity": {"type": "activity", "exported": true, "exported_reason": "explicit", "enabled": true, "permission": null},
+      "com.maestroid.testapp.ShareTargetActivity": {"type": "activity", "exported": true, "exported_reason": "explicit", "enabled": true, "permission": null},
+      "com.maestroid.testapp.InternalActivity": {"type": "activity", "exported": false, "exported_reason": "explicit", "enabled": true, "permission": null},
+      "com.maestroid.testapp.ProtectedActivity": {"type": "activity", "exported": true, "exported_reason": "explicit", "enabled": true, "permission": "com.maestroid.testapp.permission.FIXTURE_PRIVATE"},
+      "com.maestroid.testapp.ExposedNotesProvider": {"type": "provider", "exported": true, "exported_reason": "explicit", "enabled": true, "permission": null},
+      "com.maestroid.testapp.InternalNotesProvider": {"type": "provider", "exported": false, "exported_reason": "implicit_default", "enabled": true, "permission": null},
+      "com.maestroid.testapp.FixtureBroadcastReceiver": {"type": "receiver", "exported": true, "exported_reason": "explicit_resource_reference", "enabled": true, "permission": null},
+      "com.maestroid.testapp.ConfigDependentReceiver": {"type": "receiver", "exported": true, "exported_reason": "resource_reference_config_dependent", "enabled": true, "permission": null},
+      "com.maestroid.testapp.ExposedSyncService": {"type": "service", "exported": true, "exported_reason": "explicit", "enabled": true, "permission": null},
+      "com.maestroid.testapp.DisabledExportedService": {"type": "service", "exported": true, "exported_reason": "explicit", "enabled": false, "permission": null}
+    }
+  },
+  "findings": [
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.MainActivity", "count": 1, "severity": "info", "confidence": 0.86, "exposure_class": "launcher", "title": "Launcher activity exported without permission (expected)", "ground_truth": "tp"},
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.ExportedNoFilterActivity", "count": 1, "severity": "medium", "confidence": 0.86, "exposure_class": "no_intent_filter", "title": "Component exported without intent filter or permission", "ground_truth": "tp"},
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.DeepLinkWebActivity", "count": 1, "severity": "medium", "confidence": 0.86, "exposure_class": "browsable", "title": "Browsable deep link handler exported without permission", "ground_truth": "tp"},
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.BrowsableNoDataActivity", "count": 1, "severity": "low", "confidence": 0.86, "exposure_class": "activity_intent_filter", "title": "Exported activity without permission", "ground_truth": "tp", "note": "VIEW + BROWSABLE without a <data> scheme is not reachable from links, so it is not the browsable class."},
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.ShareTargetActivity", "count": 1, "severity": "low", "confidence": 0.86, "exposure_class": "activity_intent_filter", "title": "Exported activity without permission", "ground_truth": "tp"},
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.ExposedNotesProvider", "count": 1, "severity": "high", "confidence": 0.86, "exposure_class": "provider", "title": "Exported content provider without permission", "ground_truth": "tp"},
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.FixtureBroadcastReceiver", "count": 1, "severity": "low", "confidence": 0.86, "exposure_class": "receiver", "title": "Exported broadcast receiver without permission", "ground_truth": "tp"},
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.ConfigDependentReceiver", "count": 1, "severity": "medium", "confidence": 0.731, "exposure_class": "no_intent_filter", "title": "Component exported without intent filter or permission", "ground_truth": "tp", "note": "Exported on API 24-30 only (values-v31 sets the bool to false); confidence 0.86 x 0.85 for resource_reference_config_dependent."},
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.ExposedSyncService", "count": 1, "severity": "medium", "confidence": 0.86, "exposure_class": "service", "title": "Exported service without permission", "ground_truth": "tp"},
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.DisabledExportedService", "count": 1, "severity": "info", "confidence": 0.86, "exposure_class": "disabled", "title": "Disabled component exported without permission", "ground_truth": "tp"},
+    {"rule_id": "MST-NET-001", "component": "Application", "count": 1, "severity": "medium", "confidence": 0.9, "title": "Cleartext traffic permitted", "ground_truth": "tp"},
+    {"rule_id": "MST-WEBVIEW-001", "class_name": "com.maestroid.testapp.DeepLinkWebActivity", "count": 1, "severity": "medium", "title": "WebView JavaScript enabled", "ground_truth": "tp", "jadx_line": "webView.getSettings().setJavaScriptEnabled(true);", "note": "The finding's snippet is the rule summary, not the code line."},
+    {"rule_id": "MST-WEBVIEW-002", "class_name": "com.maestroid.testapp.DeepLinkWebActivity", "count": 1, "severity": "high", "title": "addJavascriptInterface usage", "ground_truth": "tp", "jadx_line": "webView.addJavascriptInterface(new com.maestroid.testapp.FixtureJsBridge(), \"maestroidFixtureBridge\");", "note": "The finding's snippet is the rule summary, not the code line."},
+    {"rule_id": "MST-CRYPTO-001", "class_name": "com.maestroid.testapp.WeakCryptoSamples", "count": 1, "severity": "high", "title": "Weak digest algorithm usage", "ground_truth": "tp", "marker": "getInstance(\"MD5\")", "jadx_line": "byte[] bArrDigest = java.security.MessageDigest.getInstance(\"MD5\").digest(input);"},
+    {"rule_id": "MST-CRYPTO-002", "class_name": "com.maestroid.testapp.WeakCryptoSamples", "count": 1, "severity": "high", "title": "Insecure cipher mode usage", "ground_truth": "tp", "marker": "\"AES/ECB/PKCS5Padding\"", "jadx_line": "javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance(\"AES/ECB/PKCS5Padding\");"},
+    {"rule_id": "MST-LOG-001", "class_name": "com.maestroid.testapp.TokenLogger", "count": 1, "severity": "medium", "title": "Potential sensitive logging", "ground_truth": "tp", "marker": "\"session token=\"", "jadx_line": "android.util.Log.d(\"MaestroidFixture\", \"session token=\" + sessionToken);"},
+    {"rule_id": "MST-SSL-001", "class_name": "org.maestroidfixture.shared.TrustAllManager", "count": 1, "severity": "high", "title": "Potential insecure trust manager override", "ground_truth": "tp", "marker": "checkServerTrusted(", "jadx_line": "public void checkServerTrusted(java.security.cert.X509Certificate[] x509CertificateArr, java.lang.String str) {", "note": "The rule matches any checkServerTrusted override, safe ones included; here the override really accepts every certificate."},
+    {"rule_id": "MST-SECRET-001", "class_name": "com.maestroid.testapp.FixtureConfig", "count": 1, "severity": "high", "title": "Potential hardcoded credential", "ground_truth": "tp", "marker": "MAESTROID-FAKE-KEY-0000", "jadx_line": "private final java.lang.String apiKey = \"MAESTROID-FAKE-KEY-0000\";", "note": "Obviously fake value; never a real credential."}
+  ],
+  "third_party_findings": [],
+  "dataflow": {
+    "expected_flows": [
+      {"rule_id": "MST-DATAFLOW-001", "class_name": "com.maestroid.testapp.ShareTargetActivity", "method_name": "onCreate", "source": "intent", "sink": "logs", "count": 1, "ground_truth": "tp", "jadx_line": "android.util.Log.d(\"MaestroidFixture\", \"shared note=\" + getIntent().getStringExtra(\"android.intent.extra.TEXT\"));", "note": "jadx inlines the local, so source and sink are on one line. Severity is not asserted: it follows confidence, which depends on ownership."}
+    ],
+    "first_party_packages": ["com.maestroid.testapp", "org.maestroidfixture.shared"],
+    "raw_flows_observed": 2,
+    "raw_flows_note": "Before _prioritize_flows: ShareTargetActivity (first_party, kept) and SharedIntentLogger (unknown, dropped because a first-party flow exists). See known gap dataflow-ownership-probe."
+  },
+  "negative_controls": [
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.InternalActivity", "reason": "android:exported=\"false\" overrides its intent filter"},
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.ProtectedActivity", "reason": "exported but guarded by a signature-level permission"},
+    {"rule_id": "MST-EXPORT-001", "component": "com.maestroid.testapp.InternalNotesProvider", "reason": "no exported attribute; providers default to not exported at targetSdk 17+"},
+    {"rule_id": "MST-CRYPTO-001", "class_name": "com.maestroid.testapp.SafeCryptoSamples", "reason": "MessageDigest.getInstance(\"SHA-256\")"},
+    {"rule_id": "MST-CRYPTO-002", "class_name": "com.maestroid.testapp.SafeCryptoSamples", "reason": "Cipher.getInstance(\"AES/GCM/NoPadding\")"},
+    {"rule_id": "MST-RANDOM-001", "class_name": "com.maestroid.testapp.SafeCryptoSamples", "reason": "new java.security.SecureRandom()"},
+    {"rule_id": "MST-LOG-001", "class_name": "com.maestroid.testapp.SafeLogger", "reason": "log message without a sensitive keyword"},
+    {"rule_id": "MST-SECRET-001", "marker": "password = \"short\"", "reason": "value shorter than the rule's 8-character minimum"},
+    {"rule_id": "MST-SECRET-002", "reason": "not planted (an AKIA-style key would trigger GitHub secret scanning)"},
+    {"rule_id": "MST-SECRET-003", "reason": "not planted (a PEM private key header would trigger GitHub secret scanning)"}
+  ],
+  "known_gaps": [
+    {
+      "id": "random-001-fully-qualified",
+      "rule_id": "MST-RANDOM-001",
+      "class_name": "com.maestroid.testapp.WeakCryptoSamples",
+      "planted": "java.util.Random().nextInt()",
+      "jadx_line": "return new java.util.Random().nextInt();",
+      "reason": "maestroid runs jadx with --no-imports, which prints the fully qualified java.util.Random; the rule pattern new\\s+Random\\s*\\( needs the simple name.",
+      "follow_up": "rule fix in rules/families/crypto-randomness-v1.json (separate task)"
+    },
+    {
+      "id": "file-001-inlined-constant",
+      "rule_id": "MST-FILE-001",
+      "class_name": "org.maestroidfixture.shared.LegacyFileStore",
+      "planted": "context.openFileOutput(\"legacy.txt\", Context.MODE_WORLD_READABLE)",
+      "jadx_line": "java.io.FileOutputStream fileOutputStreamOpenFileOutput = context.openFileOutput(\"legacy.txt\", 1);",
+      "reason": "javac inlines the int constant and jadx 1.5.6 prints the literal 1, so MODE_WORLD_(READABLE|WRITABLE) never appears. The dataflow external_storage source (MODE_WORLD_) has the same blind spot.",
+      "follow_up": "rule fix (match the mode argument of openFileOutput/getSharedPreferences) in a separate task"
+    },
+    {
+      "id": "crypto-002-implicit-ecb",
+      "rule_id": "MST-CRYPTO-002",
+      "class_name": "com.maestroid.testapp.WeakCryptoSamples",
+      "marker": "getInstance(\"AES\")",
+      "planted": "Cipher.getInstance(\"AES\")",
+      "jadx_line": "javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance(\"AES\");",
+      "reason": "\"AES\" without mode defaults to ECB on Android; the rule pattern only matches an explicit AES/ECB transformation.",
+      "follow_up": "rule extension (separate task)"
+    },
+    {
+      "id": "secret-001-string-resource",
+      "rule_id": "MST-SECRET-001",
+      "marker": "MAESTROID-FAKE-RESOURCE-KEY-0000",
+      "planted": "<string name=\"fixture_api_key\">MAESTROID-FAKE-RESOURCE-KEY-0000</string> in res/values/strings.xml",
+      "jadx_line": "<string name=\"fixture_api_key\">MAESTROID-FAKE-RESOURCE-KEY-0000</string>",
+      "reason": "The secrets regex needs the keyword followed by [:=] and a quoted value; a string resource keyed by name has neither.",
+      "follow_up": "secrets detector support for resource strings (separate task)"
+    },
+    {
+      "id": "dataflow-ownership-probe",
+      "rule_id": "MST-DATAFLOW-001",
+      "class_name": "org.maestroidfixture.shared.SharedIntentLogger",
+      "source": "intent",
+      "sink": "logs",
+      "planted": "intent.getStringExtra(\"maestroid_referrer\") logged in SharedIntentLogger.logReferrer",
+      "jadx_line": "android.util.Log.d(\"MaestroidFixture\", \"shared referrer=\" + intent.getStringExtra(\"maestroid_referrer\"));",
+      "reason": "Detected as a raw flow, but dataflow ownership knows only the application ID, so org.maestroidfixture.shared is 'unknown' and _prioritize_flows drops the flow because a first-party flow exists.",
+      "follow_up": "expected to flip when ownership attribution covers first-party packages outside the application ID (ownership work)"
+    }
+  ],
+  "pipeline_known_issues": [
+    {
+      "id": "apk-min-sdk-aapt2",
+      "field": "apk.min_sdk",
+      "condition": {"badging_tool": "aapt2"},
+      "observed": 0,
+      "correct": 24,
+      "reason": "apk_unpack reads min SDK with the regex sdkVersion:'(\\d+)'; aapt2 dump badging prints minSdkVersion:'24' (capital S), so the value falls back to 0. attack_surface.application.min_sdk is correct (24). The badging tool is the apk-unpack aapt binary (AAPT_BIN, then aapt, aapt2 on PATH), chosen separately from the manifest tool.",
+      "follow_up": "apk_unpack fix (separate task)"
+    },
+    {
+      "id": "apk-allow-backup-default",
+      "field": "apk.allow_backup",
+      "observed": false,
+      "correct": true,
+      "reason": "The manifest does not set android:allowBackup, so the platform default is true; apk_unpack reports None and report_generator casts it to false.",
+      "follow_up": "apk_unpack/report_generator fix (separate task)"
+    }
+  ],
+  "summary": {
+    "note": "Observed totals, for reference. The checker does not compare them: the dataflow finding's severity depends on ownership.",
+    "with_dataflow": {"total_findings": 19, "by_severity": {"critical": 0, "high": 7, "medium": 7, "low": 3, "info": 2}},
+    "without_dataflow": {"total_findings": 18, "by_severity": {"critical": 0, "high": 6, "medium": 7, "low": 3, "info": 2}}
+  },
+  "source_tree_sha256": "e7712cd5a76fb6d9cb16670a28403ed6a69b1ff5b04bff2eefa921ad5f4f3143",
+  "source_tree_sha256_note": "scripts/check_expected_findings.py --print-source-tree-sha256: sha256 over sorted relative paths and file hashes of the files git lists under build.source_dir, README.md excluded.",
+  "dex_markers": [
+    "Lcom/maestroid/testapp/BrowsableNoDataActivity;", "Lcom/maestroid/testapp/ConfigDependentReceiver;",
+    "Lcom/maestroid/testapp/DeepLinkWebActivity;", "Lcom/maestroid/testapp/DisabledExportedService;",
+    "Lcom/maestroid/testapp/ExportedNoFilterActivity;", "Lcom/maestroid/testapp/ExposedNotesProvider;",
+    "Lcom/maestroid/testapp/ExposedSyncService;", "Lcom/maestroid/testapp/FixtureBroadcastReceiver;",
+    "Lcom/maestroid/testapp/FixtureConfig;", "Lcom/maestroid/testapp/FixtureJsBridge;",
+    "Lcom/maestroid/testapp/InternalActivity;", "Lcom/maestroid/testapp/InternalNotesProvider;",
+    "Lcom/maestroid/testapp/MainActivity;", "Lcom/maestroid/testapp/ProtectedActivity;",
+    "Lcom/maestroid/testapp/SafeCryptoSamples;", "Lcom/maestroid/testapp/SafeLogger;",
+    "Lcom/maestroid/testapp/ShareTargetActivity;", "Lcom/maestroid/testapp/TokenLogger;",
+    "Lcom/maestroid/testapp/WeakCryptoSamples;", "Lorg/maestroidfixture/shared/LegacyFileStore;",
+    "Lorg/maestroidfixture/shared/SharedIntentLogger;", "Lorg/maestroidfixture/shared/TrustAllManager;",
+    "MAESTROID-FAKE-KEY-0000", "MD5", "AES/ECB/PKCS5Padding", "session token=", "shared note=",
+    "maestroidFixtureBridge", "legacy.txt", "shared referrer=", "SHA-256", "AES/GCM/NoPadding", "item count="
+  ],
+  "arsc_markers": ["MAESTROID-FAKE-RESOURCE-KEY-0000", "maestroid fixture"],
+  "ownership_ground_truth": {
+    "note": "Data for the ownership work; not asserted by the checker yet.",
+    "first_party_packages": ["com.maestroid.testapp", "org.maestroidfixture.shared"],
+    "third_party_packages": ["kotlin", "org.intellij.lang.annotations", "org.jetbrains.annotations"],
+    "dex_class_counts": {"com.maestroid.testapp": 22, "org.maestroidfixture.shared": 3, "kotlin": 1071, "org.intellij.lang.annotations": 25, "org.jetbrains.annotations": 7},
+    "decompiled_name_notes": "jadx --deobf renames short names: com.maestroid.testapp.R becomes C0000R, and stdlib packages with segments under 3 characters are renamed (kotlin.io becomes kotlin.p000io). First-party planted classes keep their names."
+  }
+}

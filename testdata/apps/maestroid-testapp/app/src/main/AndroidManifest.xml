@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  maestroid ground-truth fixture. Every component below is planted on purpose; the expected
+  MST-EXPORT-001 tier (or "none") is noted next to it and recorded in maestroid-testapp.expected.json.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <permission
+        android:name="com.maestroid.testapp.permission.FIXTURE_PRIVATE"
+        android:protectionLevel="signature" />
+
+    <!-- MST-NET-001 -->
+    <application
+        android:label="@string/app_name"
+        android:usesCleartextTraffic="true">
+
+        <!-- info: launcher -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- medium: no_intent_filter -->
+        <activity
+            android:name=".ExportedNoFilterActivity"
+            android:exported="true" />
+
+        <!-- medium: browsable -->
+        <activity
+            android:name=".DeepLinkWebActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="open"
+                    android:scheme="maestroid-fixture" />
+            </intent-filter>
+        </activity>
+
+        <!-- low: activity_intent_filter (VIEW + BROWSABLE without a scheme is not reachable from links) -->
+        <activity
+            android:name=".BrowsableNoDataActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+            </intent-filter>
+        </activity>
+
+        <!-- low: activity_intent_filter -->
+        <activity
+            android:name=".ShareTargetActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- none: explicit exported=false overrides the intent filter -->
+        <activity
+            android:name=".InternalActivity"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.maestroid.testapp.action.INTERNAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- none: exported but guarded by a signature permission -->
+        <activity
+            android:name=".ProtectedActivity"
+            android:exported="true"
+            android:permission="com.maestroid.testapp.permission.FIXTURE_PRIVATE" />
+
+        <!-- high: provider -->
+        <provider
+            android:name=".ExposedNotesProvider"
+            android:authorities="com.maestroid.testapp.exposednotes"
+            android:exported="true" />
+
+        <!-- none: no exported attribute, providers default to not exported at targetSdk 17+ -->
+        <provider
+            android:name=".InternalNotesProvider"
+            android:authorities="com.maestroid.testapp.internalnotes" />
+
+        <!-- low: receiver, exported through a resource reference -->
+        <receiver
+            android:name=".FixtureBroadcastReceiver"
+            android:exported="@bool/fixture_receiver_exported">
+            <intent-filter>
+                <action android:name="com.maestroid.testapp.action.FIXTURE_PING" />
+            </intent-filter>
+        </receiver>
+
+        <!-- medium: no_intent_filter, exported on API < 31 only (values-v31 overrides the bool) -->
+        <receiver
+            android:name=".ConfigDependentReceiver"
+            android:exported="@bool/config_dependent_exported" />
+
+        <!-- medium: service -->
+        <service
+            android:name=".ExposedSyncService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.maestroid.testapp.action.SYNC" />
+            </intent-filter>
+        </service>
+
+        <!-- info: disabled -->
+        <service
+            android:name=".DisabledExportedService"
+            android:enabled="false"
+            android:exported="true" />
+    </application>
+
+</manifest>

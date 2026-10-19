@@ -43,6 +43,7 @@ CI (`.github/workflows/`) runs the contract validators, a strict container scan 
 - Contract first. Before changing a skill's output, find every consumer and the contract in `src/maestroid/contracts.py` (and `models.py`); add fields rather than change existing meanings.
 - Ground format and semantics decisions in real tool output. Test fixtures that imitate aapt, aapt2 or jadx output must be produced by those tools (see `scripts/build_manifest_fixtures.py`); do not hand-write tool output.
 - Validate behavior changes on real APKs, not only unit tests, and report measured effects. Never commit third-party APKs, decompiled code or dumps from them.
+- The only APK that may be committed is the first-party test app in `testdata/apps/`, built from the source next to it (`scripts/build_test_app.sh`). Change its source, APK and `maestroid-testapp.expected.json` together, and record planted features a detector misses as known gaps instead of changing the detector to pass.
 - Rule changes go into `rules/families/*.json`, then regenerate with `python scripts/generate_rule_pack_from_families.py`; never edit `rules/rule-pack-v1.json` by hand. Severity tiers for exported components live in the rule's `exposure_policy`.
 - Keep changes small and match the surrounding code's style, naming and comment density. Keep code compatible with Python 3.12, the minimum version (`requires-python` in `pyproject.toml`, and the `python3` of the strict container); CI also tests 3.15.
 - When a change crosses into an area beyond the task, say so instead of expanding scope silently.

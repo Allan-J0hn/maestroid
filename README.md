@@ -132,10 +132,26 @@ docker run --rm -v "$PWD:/workspace" -w /workspace \
   -e JADX_BIN=/usr/local/bin/jadx \
   -e MAESTROID_STRICT_TOOLS=1 \
   maestroid-strict-runtime:local \
-  /bin/bash -lc "python3 scripts/verify_toolchain_lock.py && PYTHONPATH=src python3 -m maestroid.cli sample.apk --strict-tools --output-dir out-ci"
+  /bin/bash -lc "python3 scripts/verify_toolchain_lock.py && mkdir -p /tmp/scan && cp testdata/apps/maestroid-testapp.apk /tmp/scan/ \
+    && PYTHONPATH=src python3 -m maestroid.cli /tmp/scan/maestroid-testapp.apk --strict-tools --enable-dataflow --output-dir out-ci \
+    && python3 scripts/check_expected_findings.py --output-dir out-ci"
 ```
 
 To change the jadx version, update `version`, `version_regex`, `release_url` and `sha256` under `tools.jadx` in `tools/toolchain.lock.json`; the image build and CI read them from there.
+
+### Ground-truth test app
+
+`testdata/apps/maestroid-testapp.apk` is a small first-party app built from [testdata/apps/maestroid-testapp/](testdata/apps/maestroid-testapp/README.md) with every detector-relevant feature planted on purpose: one exported component per `MST-EXPORT-001` exposure class, WebView, crypto, logging, trust-manager and hardcoded-key code, an intent-to-log data flow, negative controls, and planted features that today's detectors miss (recorded as known gaps). `testdata/apps/maestroid-testapp.expected.json` holds the expected result of each one.
+
+`scripts/check_expected_findings.py` checks a scan of the app against those expectations: the exact set of findings, manifest facts, the planted flow, negative controls, known gaps (which fail once detected, so the file stays current) and the decompile outcome. It refuses scans of another APK, without `--strict-tools` or without `--enable-dataflow`. Exit codes: 0 pass, 1 violations, 2 refused input.
+
+```bash
+cp testdata/apps/maestroid-testapp.apk /tmp/maestroid-testapp.apk
+.venv/bin/python -m maestroid.cli /tmp/maestroid-testapp.apk --strict-tools --enable-dataflow --output-dir out-testapp
+python3 scripts/check_expected_findings.py --output-dir out-testapp
+```
+
+The strict container scan in CI runs exactly this. `tests/test_test_app_expectations.py` checks the committed APK and the expectations everywhere, and runs the scan, the checker and a replay comparison when aapt or aapt2, apksigner and the locked jadx are available. Scan a copy of the APK: jadx reads a `.jobf` map next to its input if one exists. To change the app, rebuild with `scripts/build_test_app.sh` and update the APK and the expectations together (see the app's README).
 
 ### jadx runtime notes
 

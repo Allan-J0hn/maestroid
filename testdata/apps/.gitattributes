@@ -1,0 +1,6 @@
+# Source files of the test app hash identically on every checkout (source_tree_sha256 in the expectations).
+maestroid-testapp/** text eol=lf
+maestroid-testapp/gradlew.bat text eol=crlf
+*.apk binary
+*.jks binary
+*.jar binary

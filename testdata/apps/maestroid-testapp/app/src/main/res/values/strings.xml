@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">maestroid fixture</string>
+    <!-- Probe: an obviously fake key in a string resource. Not a real credential. -->
+    <string name="fixture_api_key">MAESTROID-FAKE-RESOURCE-KEY-0000</string>
+</resources>

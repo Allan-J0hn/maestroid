@@ -16,8 +16,11 @@ releases yet; the package version is 0.1.0.
 - Reports state the decompilation status and how many classes or methods jadx could not decompile.
 - CI runs the pytest suite on Python 3.12 and 3.15 (`.github/workflows/tests.yml`).
 - `AGENTS.md` and `CLAUDE.md` agent instructions, Claude Code review subagents (`.claude/agents/`) and review skills (`.claude/skills/`), and this changelog.
+- Ground-truth test app (`testdata/apps/maestroid-testapp/`, Kotlin and Java, built reproducibly with `scripts/build_test_app.sh`) and its committed APK, with every detector-relevant feature planted on purpose and its expected result in `testdata/apps/maestroid-testapp.expected.json`, including negative controls and known detector gaps.
+- `scripts/check_expected_findings.py` checks a strict, dataflow-enabled scan of the test app against the expectations (exit codes 0 pass, 1 violations, 2 refused input); `tests/test_test_app_expectations.py` checks the committed APK, its source and the expectations everywhere, and scans the app when aapt or aapt2, apksigner and the locked jadx are available.
 
 ### Changed
+- The strict container scan in CI scans the test app instead of the `sample.apk` placeholder, with `--enable-dataflow`, checks the result with `scripts/check_expected_findings.py`, records the container's tool versions and uploads `apk-overview.md` too. `sample.apk` stays the tool-free input of the determinism tests.
 - Ownership attribution has one implementation (`maestroid.analysis.ownership.attribute_class`) and one library prefix list, shared by the detectors, dataflow analysis and the report. The app package matches only at a package boundary (`com.example.app` no longer matches `com.example.app2.*`). Files that are not classes are named by their path under the jadx output root (`resources/res/values/strings.xml`) and attributed `unknown` with reason `not-a-class`.
 - `location.class_name` and `component.name` in `findings.json` no longer carry the `sources.` prefix. Dataflow finding IDs, `flow_id` and `path_summary` change with them; rule and secret finding IDs are seeded on `file_path` and are unchanged. apk-obfuscan matches are named the same way (`sources/...` paths become class names, other paths stay paths).
 - The detector and dataflow evaluation harnesses use jadx's output layout (the source root holds `sources/`), as a real run does.
