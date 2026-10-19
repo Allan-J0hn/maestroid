@@ -3,7 +3,7 @@
   "default_rule_pack": "rules/rule-pack-v1.json",
   "generated_rule_pack": {
     "pack_id": "baseline-mobile-static-v1",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "description": "Static rule family layout and coverage matrix for broad Android security rule development.",
   "families": [

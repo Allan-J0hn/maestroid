@@ -92,7 +92,7 @@ def test_expected_negative_and_gap_entries_do_not_overlap() -> None:
 
 def test_summary_without_dataflow_matches_expected_findings() -> None:
     counts = {severity: 0 for severity in ("critical", "high", "medium", "low", "info")}
-    for entry in EXPECTED["findings"]:
+    for entry in EXPECTED["findings"] + EXPECTED["third_party_findings"]:
         counts[entry["severity"]] += entry["count"]
     summary = EXPECTED["summary"]["without_dataflow"]
     assert summary == {"total_findings": sum(counts.values()), "by_severity": counts}
@@ -125,7 +125,7 @@ def _flow(class_name: str, source: str = "intent", sink: str = "logs") -> dict[s
 
 def _scan() -> tuple[dict[str, Any], dict[str, Any]]:
     findings = []
-    for entry in EXPECTED["findings"]:
+    for entry in EXPECTED["findings"] + EXPECTED["third_party_findings"]:
         for _ in range(entry["count"]):
             findings.append(
                 _finding(
@@ -244,15 +244,29 @@ def test_checker_fails_on_an_unexpected_finding_of_any_severity() -> None:
 
 def test_checker_fails_on_a_wrong_severity_or_marker() -> None:
     findings_doc, manifest = _scan()
-    for finding in findings_doc["findings"]:
-        if finding["detector"]["rule_id"] == "MST-LOG-001":
-            finding["severity"] = "low"
-            finding["evidence"]["code_snippet"] = "android.util.Log.d(TAG, message);"
-    errors, _ = _check(findings_doc, manifest)
-    assert errors == [
-        "finding MST-LOG-001 com.maestroid.testapp.TokenLogger: severity 'low', expected 'medium'",
-        "finding MST-LOG-001 com.maestroid.testapp.TokenLogger: snippet lacks '\"session token=\"'",
+    log_finding = next(item for item in findings_doc["findings"] if item["detector"]["rule_id"] == "MST-LOG-001")
+    log_finding["severity"] = "low"
+    assert _check(findings_doc, manifest)[0] == [
+        "finding MST-LOG-001 com.maestroid.testapp.TokenLogger: severity 'low', expected 'medium'"
     ]
+    log_finding["severity"] = "medium"
+    log_finding["evidence"]["code_snippet"] = "android.util.Log.d(TAG, message);"
+    assert _check(findings_doc, manifest)[0] == [
+        "finding MST-LOG-001 com.maestroid.testapp.TokenLogger: snippet lacks '\"session token=\"'"
+    ]
+
+
+def test_checker_matches_markers_one_to_one_within_a_class() -> None:
+    # WeakCryptoSamples has two MST-CRYPTO-002 findings (explicit AES/ECB and bare "AES"); each needs its own marker.
+    findings_doc, manifest = _scan()
+    crypto = [item for item in findings_doc["findings"] if item["detector"]["rule_id"] == "MST-CRYPTO-002"]
+    assert len(crypto) == 2
+    crypto.reverse()
+    findings_doc["findings"] = [item for item in findings_doc["findings"] if item["detector"]["rule_id"] != "MST-CRYPTO-002"] + crypto
+    assert _check(findings_doc, manifest) == ([], [])
+    crypto[0]["evidence"]["code_snippet"] = crypto[1]["evidence"]["code_snippet"]
+    errors, _ = _check(findings_doc, manifest)
+    assert len(errors) == 1 and errors[0].startswith("finding MST-CRYPTO-002 com.maestroid.testapp.WeakCryptoSamples: snippet lacks")
 
 
 def test_checker_fails_on_a_negative_control_hit() -> None:
@@ -273,10 +287,11 @@ def test_checker_treats_a_rule_only_negative_control_as_anywhere() -> None:
 
 def test_checker_fails_when_a_known_gap_is_detected() -> None:
     findings_doc, manifest = _scan()
-    _add(findings_doc, _finding("MST-RANDOM-001", "com.maestroid.testapp.WeakCryptoSamples", severity="medium",
-                                title="Insecure random", snippet="return new java.util.Random().nextInt();"))
+    _add(findings_doc, _finding("MST-SECRET-001", "resources/res/values/strings.xml", severity="high",
+                                title="Potential hardcoded credential",
+                                snippet='<string name="fixture_api_key">MAESTROID-FAKE-RESOURCE-KEY-0000</string>'))
     errors, _ = _check(findings_doc, manifest)
-    assert "known gap now detected, update expectations: random-001-fully-qualified (MST-RANDOM-001)" in errors
+    assert "known gap now detected, update expectations: secret-001-string-resource (MST-SECRET-001)" in errors
 
 
 def test_checker_fails_on_an_extra_first_party_flow_and_warns_on_a_third_party_flow() -> None:

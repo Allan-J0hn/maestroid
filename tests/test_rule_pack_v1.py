@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from maestroid.analysis import AnalysisBundle
 from maestroid.detectors.base import DetectorFamily
-from maestroid.detectors.factories import build_registry_for_family, build_rule_engine_registry
+from maestroid.detectors.factories import build_registry_for_family, build_rule_engine_registry, load_rule_pack
 from maestroid.detectors.runtime import DetectorRuntime
 from maestroid.models import RunContext
 from maestroid.skills.rule_engine import RuleEngineSkill
@@ -49,7 +51,7 @@ def test_rule_pack_v1_expected_rule_ids(tmp_path: Path) -> None:
                 "webView.addJavascriptInterface(jsObj, \"bridge\");",
                 "MessageDigest.getInstance(\"MD5\");",
                 "Cipher.getInstance(\"AES/ECB/PKCS5Padding\");",
-                "Random random = new Random();",
+                "java.util.Random random = new java.util.Random();",
                 "openFileOutput(\"x\", MODE_WORLD_READABLE);",
                 "Log.d(\"auth\", \"password=foo\");",
                 "public void checkServerTrusted(X509Certificate[] chain, String authType) {}",
@@ -175,3 +177,71 @@ def test_shipped_rule_engine_uses_android_aware_detector_for_webview_rules(tmp_p
     assert {match["detector_family"] for match in webview_matches} == {"patterns"}
     assert {match["primary_location"]["method_name"] for match in webview_matches} == {"configure"}
     assert sorted(match["rule_id"] for match in webview_matches) == ["MST-WEBVIEW-001", "MST-WEBVIEW-002"]
+
+
+# Line shapes as jadx 1.5.6 prints them with maestroid's flags (--no-imports: classes outside the current package are
+# fully qualified; int constants such as Context.MODE_WORLD_READABLE are inlined), from the test app and corpus scans.
+RULE_SHAPES = {
+    "MST-RANDOM-001": (
+        [
+            "return new java.util.Random().nextInt();",
+            "this.random = new java.util.Random(42L);",
+            "java.util.Collections.shuffle(list, new java.util.Random(seed));",
+        ],
+        [
+            "return new java.security.SecureRandom().nextInt();",
+            "int i = java.util.concurrent.ThreadLocalRandom.current().nextInt();",
+            # Under --no-imports a simple name is a same-package class, never java.util.Random.
+            "Random random = new Random();",
+        ],
+    ),
+    "MST-CRYPTO-002": (
+        [
+            'javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding");',
+            'javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES");',
+            'javax.crypto.Cipher.getInstance("DESede/ECB/PKCS5Padding");',
+            'javax.crypto.Cipher.getInstance("aes/ecb/nopadding");',
+            'javax.crypto.Cipher.getInstance("AES", "BC");',
+            'javax.crypto.Cipher.getInstance("DES");',
+            'javax.crypto.Cipher.getInstance("AES_256/ECB/NoPadding");',
+        ],
+        [
+            'javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");',
+            'javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding");',
+            'javax.crypto.Cipher.getInstance("RSA/ECB/PKCS1Padding");',
+            'javax.crypto.Cipher.getInstance("RSA");',
+            'javax.crypto.Cipher.getInstance("AESWrap");',
+            'javax.crypto.Cipher.getInstance("AES/" + mode);',
+            # Tink uses single-block AES/ECB as a primitive (CMAC, SIV); its factory field is CIPHER, not Cipher.
+            'javax.crypto.Cipher cipher = com.google.crypto.tink.subtle.EngineFactory.CIPHER.getInstance("AES/ECB/NoPadding");',
+        ],
+    ),
+    "MST-FILE-001": (
+        [
+            'java.io.FileOutputStream fileOutputStreamOpenFileOutput = context.openFileOutput("legacy.txt", 1);',
+            'android.content.SharedPreferences prefs = context.getSharedPreferences("prefs", 2);',
+            "context.openFileOutput(getName(file), 32769);",
+            'context.openOrCreateDatabase("notes.db", 3, null);',
+            'java.io.File dir = context.getDir("shared", 1);',
+            "preferenceManager.setSharedPreferencesMode(1);",
+            'openFileOutput("x", Context.MODE_WORLD_WRITEABLE);',
+        ],
+        [
+            'context.openFileOutput("legacy.txt", 0);',
+            'return context.getSharedPreferences("multidex.version", 4);',
+            "java.io.FileOutputStream out = context.openFileOutput(CACHE_FILE, 32768);",
+            "return context.getSharedPreferences(name, mode);",
+            'context.openOrCreateDatabase("notes.db", 8, null);',
+            "public static final int MODE_WORLD_READABLE = 1;",
+            'context.openFileOutput("x", 10);',
+        ],
+    ),
+}
+
+
+@pytest.mark.parametrize("rule_id", sorted(RULE_SHAPES))
+def test_rule_patterns_on_jadx_shapes(rule_id: str) -> None:
+    pattern = next(rule["pattern"] for rule in load_rule_pack()["compiled_rules"] if rule["rule_id"] == rule_id)
+    positives, negatives = RULE_SHAPES[rule_id]
+    assert [line for line in positives if not pattern.search(line)] == []
+    assert [line for line in negatives if pattern.search(line)] == []

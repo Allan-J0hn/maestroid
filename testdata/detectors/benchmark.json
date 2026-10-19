@@ -252,6 +252,61 @@
       "expected": {
         "matches": []
       }
+    },
+    {
+      "id": "patterns-crypto-storage-positive",
+      "family": "patterns",
+      "fixture_dir": "testdata/detectors/patterns/crypto-storage-positive",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": false,
+        "exported_components": []
+      },
+      "expected": {
+        "matches": [
+          {
+            "rule_id": "MST-CRYPTO-002",
+            "file_path": "sources/com/example/app/LegacyStorage.java",
+            "class_name": "com.example.app.LegacyStorage",
+            "line_start": 3,
+            "ownership": "first_party",
+            "severity": "high"
+          },
+          {
+            "rule_id": "MST-RANDOM-001",
+            "file_path": "sources/com/example/app/LegacyStorage.java",
+            "class_name": "com.example.app.LegacyStorage",
+            "line_start": 6,
+            "ownership": "first_party",
+            "severity": "low"
+          },
+          {
+            "rule_id": "MST-FILE-001",
+            "file_path": "sources/com/example/app/LegacyStorage.java",
+            "class_name": "com.example.app.LegacyStorage",
+            "line_start": 9,
+            "ownership": "first_party",
+            "severity": "high"
+          }
+        ]
+      }
+    },
+    {
+      "id": "patterns-crypto-storage-negative",
+      "family": "patterns",
+      "fixture_dir": "testdata/detectors/patterns/crypto-storage-negative",
+      "apk": {
+        "package_name": "com.example.app"
+      },
+      "manifest": {
+        "cleartext_traffic_permitted": false,
+        "exported_components": []
+      },
+      "expected": {
+        "matches": []
+      }
     }
   ]
 }

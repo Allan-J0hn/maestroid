@@ -1,6 +1,6 @@
 {
   "family_id": "crypto-randomness",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "source_ruleset": "rules/rule-pack-v1.json",
   "rules": [
     {
@@ -23,7 +23,7 @@
       "rule_id": "MST-CRYPTO-002",
       "title": "Insecure cipher mode usage",
       "scope": "code",
-      "pattern": "Cipher\\.getInstance\\s*\\(\\s*\\\"AES/ECB",
+      "pattern": "(?<![\\w$])Cipher\\.getInstance\\s*\\(\\s*\"(?i:(?:AES(?:_(?:128|192|256))?|DESede|TripleDES|DES|Blowfish)(?:\"|/ECB\\b))",
       "category": "crypto",
       "severity": "high",
       "confidence": 0.88,
@@ -39,9 +39,9 @@
       "rule_id": "MST-RANDOM-001",
       "title": "Potential weak random number usage",
       "scope": "code",
-      "pattern": "new\\s+Random\\s*\\(",
+      "pattern": "\\bnew\\s+java\\.util\\.Random\\s*\\(",
       "category": "crypto",
-      "severity": "medium",
+      "severity": "low",
       "confidence": 0.72,
       "owasp": {
         "masvs": ["MASVS-CRYPTO"],
