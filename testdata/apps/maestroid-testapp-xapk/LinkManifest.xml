@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only used to link the config splits; the base APK aapt2 writes alongside is discarded (the committed test-app APK is the base). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.maestroid.testapp"
+    android:versionCode="1"
+    android:versionName="1.0-fixture">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="37" />
+    <application android:label="@string/app_name" android:hasCode="false" />
+</manifest>

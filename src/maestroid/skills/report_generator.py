@@ -79,6 +79,7 @@ class ReportGeneratorSkill(Skill):
         }
 
         overview = self._build_overview(apk_payload, attack_surface_payload, decompile_payload, OwnershipContext.from_payloads(context.payloads))
+        overview["input_line"] = _input_line(getattr(context, "input_summary", None), apk_payload["package_name"])
         overview_md = self._build_overview_markdown(apk_payload, overview)
         report_md = self._build_markdown(findings_json, overview)
         payload: ReportGeneratorPayload = {
@@ -197,6 +198,7 @@ class ReportGeneratorSkill(Skill):
             "## Executive Summary",
             f"- Package: {apk['package_name']}",
             f"- SHA-256: {apk['sha256']}",
+            *([f"- Input: {overview['input_line']}"] if overview.get("input_line") else []),
             f"- Total findings: {summary['total_findings']}",
             f"- Severity breakdown: {summary['by_severity']}",
             f"- Priority breakdown: {summary.get('by_priority', {'P1': 0, 'P2': 0, 'P3': 0})}",
@@ -303,6 +305,7 @@ class ReportGeneratorSkill(Skill):
             f"- Package: {apk['package_name']}",
             f"- Version: {apk['version_name']} ({apk['version_code']})",
             f"- SDK: minSdk={apk['min_sdk']} targetSdk={apk['target_sdk']}",
+            *([f"- Input: {overview['input_line']}"] if overview.get("input_line") else []),
             "",
             "## Attack Surface Summary",
             f"- Component mix: {overview['component_counts']}",
@@ -359,6 +362,27 @@ class ReportGeneratorSkill(Skill):
                 lines.append(f"- Review exported component without permission: {component_name}")
 
         return "\n".join(lines) + "\n"
+
+
+def _input_line(input_summary: dict[str, Any] | None, analyzed_package: str) -> str | None:
+    # Only containers need saying: for an APK the SHA-256 above is the input file's.
+    xapk = (input_summary or {}).get("xapk")
+    if not xapk:
+        return None
+    kinds = sorted({split["kind"] for split in xapk["splits"]})
+    line = (
+        f".xapk container sha256 {input_summary['sha256']}; analyzed base APK {xapk['base']['file']} "
+        f"sha256 {input_summary['analyzed_apk_sha256']}; {len(xapk['splits'])} config splits not analyzed"
+    )
+    if kinds:
+        line += f" ({', '.join(kinds)})"
+    warnings = list(input_summary.get("warnings") or [])
+    declared = xapk.get("declared_package_name")
+    if declared and declared != analyzed_package:
+        warnings.append(f"manifest.json declares package {declared}, the base APK is {analyzed_package}")
+    if warnings:
+        line += f"; input warnings: {'; '.join(warnings)}"
+    return line
 
 
 def _decompilation_summary(decompile_payload: DecompileAnalysisPayload | None) -> dict[str, Any]:

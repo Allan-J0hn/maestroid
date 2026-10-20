@@ -329,6 +329,8 @@ class RunContext:
     exploitability_profile: str = "default"
     dataflow_source_sink_profile: str = "android-default"
     exploitability_policy_path: str = "rules/exploitability-policy-v1.json"
+    # run_manifest "input" block: what the CLI was given and which APK is analyzed (see maestroid.input_resolution).
+    input_summary: dict[str, Any] | None = None
     artifacts: dict[str, Artifact] = field(default_factory=dict)
     artifact_registry: dict[str, dict[str, Any]] = field(default_factory=dict)
     skill_runs: list[dict[str, Any]] = field(default_factory=list)

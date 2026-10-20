@@ -6,14 +6,17 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import uuid
+from dataclasses import replace
 from datetime import datetime, timezone
 from importlib.util import find_spec
 from pathlib import Path
 
 from maestroid.artifacts import sha256_file, write_json_artifact, write_text_artifact
 from maestroid.config import RunConfig
+from maestroid.input_resolution import EXIT_INPUT_REJECTED, InputRejected, resolve_input
 from maestroid.models import RunContext
 from maestroid.registry import build_skill_registry
 from maestroid.skills.decompile_analysis import JADX_DECOMPILE_FLAGS
@@ -130,10 +133,31 @@ def main() -> None:
     if not config.apk_path.exists():
         raise SystemExit(f"APK not found: {config.apk_path}")
 
-    apk_sha256 = sha256_file(config.apk_path)
+    input_sha256 = sha256_file(config.apk_path)
     run_id = f"run-{uuid.uuid4()}"
 
     with tempfile.TemporaryDirectory(prefix="maestroid-") as workspace:
+        apksigner_bin = os.getenv("APKSIGNER_BIN") or shutil.which("apksigner")
+        try:
+            resolved = resolve_input(config.apk_path, input_sha256, Path(workspace), apksigner_bin)
+        except InputRejected as error:
+            # Nothing was analyzed: apk_sha256 stays null and the input file's hash is recorded on its own.
+            rejected_context = RunContext(
+                run_id=run_id,
+                apk_sha256="",
+                workspace=workspace,
+                output_dir=str(config.output_dir),
+                allow_network=config.allow_network,
+                enable_dataflow=config.enable_dataflow,
+                strict_tools=config.strict_tools,
+                input_summary={"kind": None, "sha256": input_sha256, "analyzed_apk_sha256": None},
+            )
+            _write_failed_manifest(config, rejected_context, "failed", None, f"input_rejected: {error}")
+            print(f"Input rejected: {error}", file=sys.stderr)
+            raise SystemExit(EXIT_INPUT_REJECTED)
+        # Every skill receives the APK to analyze: the input itself, or the base APK extracted from an .xapk.
+        config = replace(config, apk_path=resolved.analyzed_path)
+        apk_sha256 = resolved.summary["analyzed_apk_sha256"]
         context = RunContext(
             run_id=run_id,
             apk_sha256=apk_sha256,
@@ -145,6 +169,7 @@ def main() -> None:
             exploitability_profile=config.exploitability_profile,
             dataflow_source_sink_profile=config.dataflow_source_sink_profile,
             exploitability_policy_path=str(config.exploitability_policy_path),
+            input_summary=resolved.summary,
         )
 
         registry = build_skill_registry(config)
@@ -153,26 +178,7 @@ def main() -> None:
 
         findings_payload = context.payloads.get("report-generator", {}).get("findings_json")
         if findings_payload is None:
-            failed_manifest = {
-                "run_id": run_id,
-                "terminal_state": terminal_state,
-                "apk_sha256": apk_sha256,
-                "created_at": datetime.now(timezone.utc).isoformat(),
-                "artifacts": {},
-                "workspace_ephemeral": True,
-                "network_allowed": config.allow_network,
-                "strict_tools": config.strict_tools,
-                "dataflow_enabled": config.enable_dataflow,
-                "exploitability_policy": {
-                    "profile": config.exploitability_profile,
-                    "path": str(config.exploitability_policy_path),
-                },
-                "dataflow_source_sink_profile": config.dataflow_source_sink_profile,
-                "tooling": _collect_tooling_snapshot(context),
-                "artifact_loop": _build_artifact_loop(context, {"findings": []}),
-                "failure_reason": "Workflow did not produce findings payload",
-            }
-            write_json_artifact(config.output_dir, "run_manifest.json", failed_manifest)
+            _write_failed_manifest(config, context, terminal_state, apk_sha256, "Workflow did not produce findings payload")
             raise SystemExit(f"Workflow failed before artifact generation (terminal_state={terminal_state})")
 
         schema = json.loads(config.schema_path.read_text(encoding="utf-8"))
@@ -202,6 +208,7 @@ def main() -> None:
             producer_skill="report-generator",
         )
         artifact_loop = _build_artifact_loop(context, findings_payload)
+        _warn_on_declared_package(context.input_summary, findings_payload["apk"]["package_name"])
 
         run_manifest = {
             "run_id": run_id,
@@ -222,6 +229,7 @@ def main() -> None:
                 "path": str(config.exploitability_policy_path),
             },
             "dataflow_source_sink_profile": config.dataflow_source_sink_profile,
+            "input": context.input_summary,
             "tooling": _collect_tooling_snapshot(context),
             "artifact_loop": artifact_loop,
         }
@@ -232,6 +240,42 @@ def main() -> None:
         print(f"Findings: {findings_artifact.path}")
         print(f"Report: {report_artifact.path}")
         print(f"APK overview: {overview_artifact.path}")
+
+
+def _write_failed_manifest(
+    config: RunConfig, context: RunContext, terminal_state: str, apk_sha256: str | None, failure_reason: str
+) -> None:
+    failed_manifest = {
+        "run_id": context.run_id,
+        "terminal_state": terminal_state,
+        "apk_sha256": apk_sha256,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "artifacts": {},
+        "workspace_ephemeral": True,
+        "network_allowed": config.allow_network,
+        "strict_tools": config.strict_tools,
+        "dataflow_enabled": config.enable_dataflow,
+        "exploitability_policy": {
+            "profile": config.exploitability_profile,
+            "path": str(config.exploitability_policy_path),
+        },
+        "dataflow_source_sink_profile": config.dataflow_source_sink_profile,
+        "input": context.input_summary,
+        "tooling": _collect_tooling_snapshot(context),
+        "artifact_loop": _build_artifact_loop(context, {"findings": []}),
+        "failure_reason": failure_reason,
+    }
+    write_json_artifact(config.output_dir, "run_manifest.json", failed_manifest)
+
+
+def _warn_on_declared_package(input_summary: dict | None, analyzed_package: str) -> None:
+    # manifest.json is a declaration by whoever built the container; the analyzed APK is authoritative.
+    xapk = (input_summary or {}).get("xapk")
+    declared = xapk.get("declared_package_name") if xapk else None
+    if declared and declared != analyzed_package:
+        input_summary["warnings"].append(
+            f"manifest.json declares package {declared!r}, but the analyzed base APK is {analyzed_package!r}"
+        )
 
 
 def _resolve_exploitability_policy_path(explicit_path: Path | None, profile: str) -> Path:

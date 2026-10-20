@@ -65,6 +65,21 @@ jobs:
             "$IMAGE_NAME" \
             python3 scripts/check_expected_findings.py --output-dir out-ci
 
+      # The .xapk packages the same APK as its base; its scan must meet the same expectations.
+      - name: Scan the test app .xapk and check it in container
+        run: |
+          docker run --rm \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            -e AAPT_BIN=/usr/bin/aapt \
+            -e APKSIGNER_BIN=/usr/bin/apksigner \
+            -e JADX_BIN=/usr/local/bin/jadx \
+            -e MAESTROID_STRICT_TOOLS=1 \
+            "$IMAGE_NAME" \
+            /bin/bash -lc "mkdir -p /tmp/scan-xapk && cp testdata/apps/maestroid-testapp.xapk /tmp/scan-xapk/ \
+              && PYTHONPATH=src python3 -m maestroid.cli /tmp/scan-xapk/maestroid-testapp.xapk --strict-tools --enable-dataflow --output-dir out-ci-xapk \
+              && python3 scripts/check_expected_findings.py --output-dir out-ci-xapk"
+
       - name: Upload strict scan artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -75,3 +90,5 @@ jobs:
             out-ci/report.md
             out-ci/apk-overview.md
             out-ci/run_manifest.json
+            out-ci-xapk/findings.json
+            out-ci-xapk/run_manifest.json

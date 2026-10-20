@@ -151,7 +151,9 @@ cp testdata/apps/maestroid-testapp.apk /tmp/maestroid-testapp.apk
 python3 scripts/check_expected_findings.py --output-dir out-testapp
 ```
 
-The strict container scan in CI runs exactly this. `tests/test_test_app_expectations.py` checks the committed APK and the expectations everywhere, and runs the scan, the checker and a replay comparison when aapt or aapt2, apksigner and the locked jadx are available. To change the app, rebuild with `scripts/build_test_app.sh` and update the APK and the expectations together (see the app's README).
+`testdata/apps/maestroid-testapp.xapk` packages the same APK, byte for byte, as the base of an `.xapk` v2 container with three config splits (language, density, ABI) built from `testdata/apps/maestroid-testapp-xapk/` by `scripts/build_test_app_xapk.py` (aapt2, gcc, zipalign and apksigner). A scan of it analyzes that base, so the same expectations apply; the checker also binds the container's SHA-256 and split inventory (the `xapk` block of the expectations).
+
+The strict container scan in CI runs exactly this, for the APK and for the `.xapk`. `tests/test_test_app_expectations.py` checks the committed APK and the expectations everywhere, and runs the scan, the checker and a replay comparison when aapt or aapt2, apksigner and the locked jadx are available. To change the app, rebuild with `scripts/build_test_app.sh`, then `scripts/build_test_app_xapk.py`, and update the APK, the `.xapk` and the expectations together (see the app's README).
 
 ### jadx runtime notes
 
@@ -205,7 +207,7 @@ cp tools.env.example tools.env
   - `findings.json`
   - `report.md`
   - `apk-overview.md`
-  - `run_manifest.json`: run settings (`strict_tools`, `dataflow_enabled`, profiles), tool versions and commands, the evidence loop, and the SHA-256 of each file written above
+  - `run_manifest.json`: run settings (`strict_tools`, `dataflow_enabled`, profiles), the `input` that was given (see Accepted Inputs), tool versions and commands, the evidence loop, and the SHA-256 of each file written above
 
 Current runtime note:
 
@@ -390,6 +392,18 @@ Interpretation guidance:
 - LLM stage is constrained: dedup/triage/confidence/remediation only.
 - No new findings can be created by LLM reasoning.
 - Pipeline ends in review-required state before disclosure.
+
+## Accepted Inputs
+
+The CLI takes an APK or an `.xapk` container (version 2: a `manifest.json` listing the base APK and `config.*` splits, as published by APK mirror sites). The input is classified by its content, not its extension, reading only the zip's central directory:
+
+- **APK**: a root `AndroidManifest.xml`, or a root `classes*.dex`. It is analyzed as it is; its members are never extracted or read during classification, so APKs that hide members with anti-analysis tricks (encrypted flag, unknown compression method, odd or duplicate names) are analyzed as before.
+- **.xapk v2**: a root `manifest.json` and neither of the above. maestroid checks the container (exactly one `base` entry, only `config.*` splits, no dex in any split, no unlisted APK/dex/OBB member, no unsafe or duplicate names, size limits on the bytes actually read), extracts the base APK into the run workspace and analyzes it through the same pipeline. Splits are inventoried (id, kind: language, density, abi or other, size, SHA-256, native ABIs) and, when `apksigner` is available, checked for the base APK's signing certificate; a mismatch is a warning.
+- Anything else is rejected: exit code 3, a `run_manifest.json` with `terminal_state: failed`, `apk_sha256: null` and `failure_reason: input_rejected: ...`, and no findings. This covers files that are not zip archives (which used to crash the run), bundletool `.apks`, `.apkm`, feature splits, other `.xapk` versions and malformed containers. Exit code 1 remains a workflow failure, 2 a usage error.
+
+`run_manifest.json` records the input in an `input` block: `kind` (`apk` or `xapk`), `sha256` of the file given, and `analyzed_apk_sha256`; for an `.xapk` also the base and split inventory, the `apksigner` record and warnings. `apk_sha256` (in `run_manifest.json` and `findings.json`) is always the SHA-256 of the analyzed APK: for an `.xapk`, its base APK. Reports of an `.xapk` show both hashes on an Input line.
+
+Limitations: only the base APK is analyzed. Config splits' resources (translations, density variants, and resource overrides that could change manifest values on some devices) and native libraries are not.
 
 ## Manifest Analysis
 
