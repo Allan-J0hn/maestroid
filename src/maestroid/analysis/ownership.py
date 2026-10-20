@@ -24,6 +24,11 @@ class LibraryList:
     sha256: str
     path: str
     third_party_prefixes: tuple[str, ...]
+    # Publisher-namespace guards; empty in a list without them, which turns the publisher rules off.
+    tlds: frozenset[str] = frozenset()
+    two_label_suffixes: frozenset[str] = frozenset()
+    stoplist: frozenset[str] = frozenset()
+    min_org_length: int = 0
 
     def provenance(self) -> dict[str, str]:
         return {"list_id": self.list_id, "version": self.version, "sha256": self.sha256, "path": self.path}
@@ -41,12 +46,23 @@ def load_library_list(path: Path = LIBRARY_LIST_PATH) -> LibraryList:
         raise ValueError(f"library list {path}: prefixes must end with '.': {not_dot_terminated}")
     if prefixes != sorted(set(prefixes)):
         raise ValueError(f"library list {path}: 'third_party_prefixes' must be sorted and unique")
+    publisher = payload.get("publisher_namespace", {})
+    lists = {}
+    for key in ("tlds", "two_label_suffixes", "stoplist"):
+        values = publisher.get(key, [])
+        if not isinstance(values, list) or values != sorted(set(values)) or any(not isinstance(v, str) or v != v.lower() or not v for v in values):
+            raise ValueError(f"library list {path}: 'publisher_namespace.{key}' must be a sorted, unique list of lowercase labels")
+        lists[key] = frozenset(values)
     return LibraryList(
         list_id=str(payload["list_id"]),
         version=str(payload["version"]),
         sha256=hashlib.sha256(raw_text.encode("utf-8")).hexdigest(),
         path=_display_path(path),
         third_party_prefixes=tuple(prefixes),
+        tlds=lists["tlds"],
+        two_label_suffixes=lists["two_label_suffixes"],
+        stoplist=lists["stoplist"],
+        min_org_length=int(publisher.get("min_org_length", 0)),
     )
 
 
@@ -71,6 +87,8 @@ class OwnershipContext:
     library_list: LibraryList
     # jadx package name -> original package name, from the decompile payload's package_renames.
     original_packages: Mapping[str, str] = field(default_factory=dict)
+    # (root, reason) pairs from publisher_roots, checked after the library list.
+    publisher_roots: tuple[tuple[str, str], ...] = ()
 
     @classmethod
     def from_payloads(cls, payloads: Mapping[str, object], library_list: LibraryList | None = None) -> OwnershipContext:
@@ -83,17 +101,38 @@ class OwnershipContext:
             for entry in renames
             if isinstance(entry, Mapping) and entry.get("renamed") and entry.get("original")
         }
-        return cls(app_package=app_package, library_list=library_list or default_library_list(), original_packages=original_packages)
+        library_list = library_list or default_library_list()
+        manifest_payload = payloads.get("manifest-analysis")
+        intent_filters = manifest_payload.get("intent_filters", []) if isinstance(manifest_payload, Mapping) else []
+        launchers = sorted(
+            str(item["component"])
+            for item in intent_filters
+            if isinstance(item, Mapping)
+            and item.get("component")
+            and "android.intent.action.MAIN" in item.get("actions", [])
+            and "android.intent.category.LAUNCHER" in item.get("categories", [])
+        )
+        return cls(
+            app_package=app_package,
+            library_list=library_list,
+            original_packages=original_packages,
+            publisher_roots=publisher_roots(app_package, launchers, library_list),
+        )
 
     def attribute(self, class_name: str) -> OwnershipAttribution:
         attribution = attribute_class(class_name, self.app_package, self.library_list.third_party_prefixes)
-        if attribution.kind == "first_party" or not self.app_package or not self.original_packages:
+        if attribution.kind == "first_party" or attribution.reason == "not-a-class" or not self.app_package:
             return attribution
-        # jadx --deobf renames short and colliding package segments (uk.co -> uk.p3005co), so the application ID is
-        # also matched against the class's original name. No other rule uses it.
+        # jadx --deobf renames short and colliding package segments (uk.co -> uk.p3005co), so the application ID and
+        # the publisher roots, which come from real names, are matched against the class's original name.
         original = self.original_name(class_name)
-        if original != class_name and (original == self.app_package or original.startswith(f"{self.app_package}.")):
+        if original != class_name and _under(original, self.app_package):
             return OwnershipAttribution(class_name, attribution.package_prefix, "first_party", "matches-app-package-prefix-renamed")
+        if attribution.kind == "third_party":
+            return attribution
+        for root, reason in self.publisher_roots:
+            if _under(original, root):
+                return OwnershipAttribution(class_name, attribution.package_prefix, "first_party", reason)
         return attribution
 
     def original_name(self, class_name: str) -> str:
@@ -124,6 +163,30 @@ class OwnershipIndex:
         if attribution is not None:
             return attribution
         return self.context.attribute(class_name)
+
+
+def publisher_roots(app_package: str, launchers: list[str], library_list: LibraryList) -> tuple[tuple[str, str], ...]:
+    """Namespaces of the app's publisher: the application ID's TLD and organization labels, and the same organization
+    under another TLD when a launcher activity is declared there (com.capitalone for ca.capitalone.*)."""
+    labels = app_package.split(".")
+    if not labels or labels[0] not in library_list.tlds:
+        return ()
+    width = 3 if ".".join(labels[:2]) in library_list.two_label_suffixes else 2
+    if len(labels) < width:
+        return ()
+    organization = labels[width - 1]
+    if len(organization) < library_list.min_org_length or organization in library_list.stoplist:
+        return ()
+    roots = [(".".join(labels[:width]), "matches-publisher-namespace")]
+    for tld in sorted(library_list.tlds - {labels[0]}):
+        other = f"{tld}.{organization}"
+        if any(_under(launcher, other) for launcher in launchers):
+            roots.append((other, "matches-publisher-namespace-other-tld"))
+    return tuple(roots)
+
+
+def _under(name: str, package: str) -> bool:
+    return name == package or name.startswith(f"{package}.")
 
 
 def attribute_class(
