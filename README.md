@@ -202,7 +202,7 @@ cp tools.env.example tools.env
 - Deterministic workflow engine: `src/maestroid/workflow_engine.py`
 - Skill registry and stubs: `src/maestroid/registry.py`, `src/maestroid/skills/*`
 - Declarative rule pack v1: `rules/rule-pack-v1.json`
-- Ownership library prefix list: `rules/ownership/library-prefixes-v1.json` (its version and sha256 are recorded under `tooling.skill_payloads` in `run_manifest.json`)
+- Ownership library prefix list and publisher-namespace guards: `rules/ownership/library-prefixes-v1.json` (its version and sha256 are recorded under `tooling.skill_payloads` in `run_manifest.json`)
 - Output artifacts:
   - `findings.json`
   - `report.md`

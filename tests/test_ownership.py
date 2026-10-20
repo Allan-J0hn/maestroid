@@ -15,6 +15,7 @@ from maestroid.analysis.ownership import (
     build_ownership_index,
     default_library_list,
     load_library_list,
+    publisher_roots,
 )
 from maestroid.models import RunContext
 from maestroid.skills.dataflow_analysis import DataflowAnalysisSkill
@@ -161,4 +162,94 @@ def test_without_package_renames_attribution_is_unchanged() -> None:
     assert plain.attribute("uk.p3005co.example.bank.Main").kind == "unknown"
     for name in ("uk.co.example.bank.Main", "kotlin.p000io.ConsoleKt", "androidx.core.Foo", "resources/res/values/x.xml"):
         assert renamed.attribute(name) == plain.attribute(name)
+
+
+def _launcher(component: str) -> dict:
+    return {"component": component, "actions": ["android.intent.action.MAIN"], "categories": ["android.intent.category.LAUNCHER"]}
+
+
+@pytest.mark.parametrize(
+    ("app_package", "launchers", "roots"),
+    [
+        ("com.visa.spendmanagement", [], (("com.visa", "matches-publisher-namespace"),)),
+        ("ca.capitalone.mobile", [], (("ca.capitalone", "matches-publisher-namespace"),)),
+        (
+            "ca.capitalone.mobile",
+            ["com.capitalone.mobile.wallet.launch.SplashActivity"],
+            (("ca.capitalone", "matches-publisher-namespace"), ("com.capitalone", "matches-publisher-namespace-other-tld")),
+        ),
+        # A launcher outside the organization's namespaces corroborates nothing.
+        ("ca.capitalone.mobile", ["es.capitalonebank.Splash"], (("ca.capitalone", "matches-publisher-namespace"),)),
+        ("uk.co.santander.santanderUK", [], (("uk.co.santander", "matches-publisher-namespace"),)),
+        # Guards: hosting, app builders and listed vendors, short organization labels, first labels that are no TLD.
+        ("com.github.someone.app", [], ()),
+        ("io.kodular.someone.app", [], ()),
+        ("com.microsoft.azure", [], ()),
+        ("com.lic.LICleader1", [], ()),
+        ("wit.android.bank", [], ()),
+        ("", [], ()),
+    ],
+)
+def test_publisher_roots(app_package: str, launchers: list[str], roots: tuple) -> None:
+    assert publisher_roots(app_package, launchers, default_library_list()) == roots
+
+
+def test_publisher_rules_follow_the_library_list_and_original_names() -> None:
+    context = OwnershipContext.from_payloads(
+        {
+            "apk-unpack": {"package_name": "ca.capitalone.mobile"},
+            "manifest-analysis": {"intent_filters": [_launcher("com.capitalone.mobile.wallet.launch.SplashActivity")]},
+        }
+    )
+    cases = {
+        "ca.capitalone.mobile.Main": ("first_party", "matches-app-package-prefix"),
+        "ca.capitalone.other.Util": ("first_party", "matches-publisher-namespace"),
+        "com.capitalone.android.identity.Screen": ("first_party", "matches-publisher-namespace-other-tld"),
+        "com.capitalonebank.Thing": ("unknown", "no-package-context"),
+        "com.newrelic.agent.Agent": ("third_party", "matches-known-library-prefix"),
+        "p026o.C1234a": ("unknown", "no-package-context"),
+    }
+    for class_name, expected in cases.items():
+        attribution = context.attribute(class_name)
+        assert (attribution.kind, attribution.reason) == expected, class_name
+
+    # A library prefix wins over a publisher root that covers it.
+    rx = OwnershipContext.from_payloads({"apk-unpack": {"package_name": "io.reactivex.demo"}})
+    assert rx.publisher_roots == (("io.reactivex", "matches-publisher-namespace"),)
+    assert rx.attribute("io.reactivex.Observable").kind == "third_party"
+    assert rx.attribute("io.reactivex.demo.Main").kind == "first_party"
+
+    # Roots come from real names, so renamed packages are matched by their original names.
+    renamed = OwnershipContext.from_payloads(
+        {
+            "apk-unpack": {"package_name": "uk.co.acmebank.app"},
+            "decompile-analysis": {
+                "package_renames": [
+                    {"original": "uk.co", "renamed": "uk.p3005co"},
+                    {"original": "uk.co.acmebank.cards", "renamed": "uk.p3005co.acmebank.p3948cards"},
+                ]
+            },
+        }
+    )
+    attribution = renamed.attribute("uk.p3005co.acmebank.p3948cards.Scanner")
+    assert (attribution.kind, attribution.reason) == ("first_party", "matches-publisher-namespace")
+
+
+def test_a_list_without_publisher_config_turns_the_publisher_rules_off(tmp_path: Path) -> None:
+    path = tmp_path / "list.json"
+    path.write_text(json.dumps({"list_id": "x", "version": "0", "third_party_prefixes": ["androidx."]}), encoding="utf-8")
+    library_list = load_library_list(path)
+    assert publisher_roots("com.visa.spendmanagement", [], library_list) == ()
+    context = OwnershipContext.from_payloads({"apk-unpack": {"package_name": "com.visa.spendmanagement"}}, library_list)
+    assert context.attribute("com.visa.sce.Main").kind == "unknown"
+
+
+def test_library_list_rejects_unsorted_publisher_labels(tmp_path: Path) -> None:
+    path = tmp_path / "list.json"
+    path.write_text(
+        json.dumps({"list_id": "x", "version": "0", "third_party_prefixes": ["androidx."], "publisher_namespace": {"tlds": ["org", "com"]}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="publisher_namespace.tlds"):
+        load_library_list(path)
 
