@@ -396,6 +396,23 @@ def test_checker_refuses_scans_that_do_not_meet_the_preconditions(change, reason
         _check(findings_doc, manifest)
 
 
+def _xapk_input(sha256: str) -> dict[str, Any]:
+    splits = [{**split, "signed_by_base_certificate": True} for split in EXPECTED["xapk"]["splits"]]
+    return {"kind": "xapk", "sha256": sha256, "analyzed_apk_sha256": EXPECTED["apk"]["sha256"],
+            "xapk": {"base": {"file": EXPECTED["xapk"]["base_file"]}, "splits": splits}}
+
+
+def test_checker_accepts_a_scan_of_the_xapk_and_binds_the_container() -> None:
+    findings_doc, manifest = _scan()
+    manifest["input"] = _xapk_input(EXPECTED["xapk"]["sha256"])
+    assert _check(findings_doc, manifest) == ([], [])
+    manifest["input"]["xapk"]["splits"][0]["signed_by_base_certificate"] = False
+    assert _check(findings_doc, manifest)[0] == ["xapk: split 'config.fr' is not signed with the base certificate"]
+    manifest["input"] = _xapk_input("0" * 64)
+    with pytest.raises(checker.Refused, match="not of the expected .xapk"):
+        _check(findings_doc, manifest)
+
+
 def test_checker_refuses_another_apk(tmp_path: Path) -> None:
     other = tmp_path / "other.apk"
     other.write_bytes(b"not the fixture")

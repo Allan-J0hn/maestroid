@@ -4,3 +4,4 @@ maestroid-testapp/gradlew.bat text eol=crlf
 *.apk binary
 *.jks binary
 *.jar binary
+*.xapk binary

@@ -117,6 +117,14 @@ def _check_preconditions(expected: dict[str, Any], findings_doc: dict[str, Any],
         raise Refused(f"{apk_path} does not match the expectations (sha256 {apk_sha}); rescan and rebaseline together")
     if manifest.get("apk_sha256") != apk_sha or findings_doc.get("apk", {}).get("sha256") != apk_sha:
         raise Refused("the scan is not of the expected APK (apk sha256 differs)")
+    # An .xapk scan analyzes its base APK; the container must be the expected one too.
+    scan_input = manifest.get("input") or {"kind": "apk"}
+    if scan_input.get("kind") == "xapk":
+        xapk = expected.get("xapk")
+        if not xapk or scan_input.get("sha256") != xapk["sha256"]:
+            raise Refused("the scan is not of the expected .xapk (input sha256 differs)")
+    elif scan_input.get("kind") != "apk":
+        raise Refused(f"unexpected input kind {scan_input.get('kind')!r}")
     if manifest.get("strict_tools") is not True:
         raise Refused("the scan must run with --strict-tools")
     if manifest.get("dataflow_enabled") is not True:
@@ -244,6 +252,21 @@ def _check_manifest_facts(expected: dict[str, Any], findings_doc: dict[str, Any]
                 errors.append(f"manifest: {name} {field} {observed[field]!r}, expected {value!r}")
 
 
+def _check_xapk_inventory(expected: dict[str, Any], manifest: dict[str, Any], errors: list[str]) -> None:
+    scan_input = manifest.get("input") or {}
+    if scan_input.get("kind") != "xapk":
+        return
+    xapk = scan_input.get("xapk") or {}
+    if xapk.get("base", {}).get("file") != expected["xapk"]["base_file"]:
+        errors.append(f"xapk: base file {xapk.get('base', {}).get('file')!r}, expected {expected['xapk']['base_file']!r}")
+    got = [{"id": s.get("id"), "kind": s.get("kind"), "native_abis": s.get("native_abis")} for s in xapk.get("splits", [])]
+    if got != expected["xapk"]["splits"]:
+        errors.append(f"xapk: splits {got!r}, expected {expected['xapk']['splits']!r}")
+    for split in xapk.get("splits", []):
+        if split.get("signed_by_base_certificate") is False:
+            errors.append(f"xapk: split {split.get('id')!r} is not signed with the base certificate")
+
+
 def _check_findings(expected: dict[str, Any], findings: list[dict[str, Any]], errors: list[str]) -> None:
     entries = expected["findings"] + expected["third_party_findings"]
     actual = [finding for finding in findings if finding["detector"]["rule_id"] != DATAFLOW_RULE]
@@ -337,6 +360,7 @@ def check(expected: dict[str, Any], findings_doc: dict[str, Any], manifest: dict
     _check_run(expected, manifest, errors, warnings)
     _check_apk(expected, findings_doc, manifest, errors)
     _check_manifest_facts(expected, findings_doc, errors)
+    _check_xapk_inventory(expected, manifest, errors)
     _check_findings(expected, findings, errors)
     _check_dataflow(expected, findings, errors, warnings)
     _check_controls_and_gaps(expected, findings, errors)

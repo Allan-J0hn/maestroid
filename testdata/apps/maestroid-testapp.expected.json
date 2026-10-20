@@ -18,6 +18,18 @@
       "cert_subject": "CN=maestroid test fixture DO NOT TRUST, O=maestroid"
     }
   },
+  "xapk": {
+    "path": "testdata/apps/maestroid-testapp.xapk",
+    "sha256": "bafae0eac92fa43d400e491f5ac6ff7ff117523a82aab2a0e4db9675da364dcb",
+    "size_bytes": 718170,
+    "base_file": "com.maestroid.testapp.apk",
+    "splits": [
+      {"id": "config.fr", "kind": "language", "native_abis": []},
+      {"id": "config.x86_64", "kind": "abi", "native_abis": ["x86_64"]},
+      {"id": "config.xxhdpi", "kind": "density", "native_abis": []}
+    ],
+    "note": "Built by scripts/build_test_app_xapk.py: the committed test-app APK byte for byte as base plus config splits built from testdata/apps/maestroid-testapp-xapk/. A scan of it analyzes the base, so every other expectation applies unchanged."
+  },
   "build": {
     "command": "scripts/build_test_app.sh",
     "source_dir": "testdata/apps/maestroid-testapp",

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ABI config split: no resources, one native library under lib/x86_64/. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.maestroid.testapp"
+    android:versionCode="1"
+    split="config.x86_64">
+    <application android:hasCode="false" />
+</manifest>
