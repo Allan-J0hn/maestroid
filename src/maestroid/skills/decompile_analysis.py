@@ -83,6 +83,7 @@ class DecompileAnalysisSkill(Skill):
                 payload: DecompileAnalysisPayload = {
                     "decompiler": "jadx",
                     "status": "failed_policy",
+                    "outcome": "failed_policy",
                     "source_root": str(source_root),
                     "source_index": [],
                     "notes": f"Strict tool policy rejected jadx {jadx_version} ({violation}); expected {expected_version}.",
@@ -131,6 +132,7 @@ class DecompileAnalysisSkill(Skill):
         payload = {
             "decompiler": "jadx",
             "status": status,
+            "outcome": _outcome(outcome, status),
             "source_root": str(source_root),
             "source_index": source_index,
             "package_renames": package_renames,
@@ -245,6 +247,13 @@ def _classify(outcome: str, returncode: int | None, java_files: int, report: dic
             )
         return "executed", "success", "Jadx completed successfully."
     return "partial", "partial", f"Jadx failed (exit code {returncode}); index may be incomplete."
+
+
+def _outcome(outcome: str, status: str) -> str:
+    """What happened, without reading the tooling record: status alone says "partial" for three different causes."""
+    if status != "partial":
+        return status
+    return {"jadx-missing": "jadx_missing", "launch_failed": "launch_failed"}.get(outcome, "failed_exit")
 
 
 def _parse_jadx_output(output: str) -> dict:

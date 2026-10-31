@@ -22,6 +22,8 @@ from typing import Any
 EXIT_INPUT_REJECTED = 3
 # --keep-sources refused: <output-dir>/decompiled already exists (maestroid.kept_sources).
 EXIT_OUTPUT_CONFLICT = 4
+# --require-complete: the run finished, wrote every output, and is incomplete (maestroid.completeness).
+EXIT_INCOMPLETE = 5
 
 XAPK_VERSION = 2
 MAX_MEMBER_BYTES = 1 << 30

@@ -222,6 +222,7 @@ def test_copy_failure_fails_the_run_and_keeps_the_partial_copy(
     assert manifest["terminal_state"] == "failed"
     assert manifest["failure_reason"] == "keep_sources_failed: [Errno 28] No space left on device"
     assert manifest["decompiled_sources"] == {"path": incomplete[0].name, "complete": False}
+    assert "run:run_failed" in [f"{gap['skill']}:{gap['code']}" for gap in manifest["completeness"]["gaps"]]
     assert manifest["artifacts"] == {}
 
 

@@ -55,7 +55,7 @@ jobs:
             -e MAESTROID_STRICT_TOOLS=1 \
             "$IMAGE_NAME" \
             /bin/bash -lc "mkdir -p /tmp/scan && cp testdata/apps/maestroid-testapp.apk /tmp/scan/ \
-              && PYTHONPATH=src python3 -m maestroid.cli /tmp/scan/maestroid-testapp.apk --strict-tools --enable-dataflow --output-dir out-ci"
+              && PYTHONPATH=src python3 -m maestroid.cli /tmp/scan/maestroid-testapp.apk --strict-tools --enable-dataflow --require-complete --output-dir out-ci"
 
       - name: Check expected findings in container
         run: |
@@ -77,7 +77,7 @@ jobs:
             -e MAESTROID_STRICT_TOOLS=1 \
             "$IMAGE_NAME" \
             /bin/bash -lc "mkdir -p /tmp/scan-xapk && cp testdata/apps/maestroid-testapp.xapk /tmp/scan-xapk/ \
-              && PYTHONPATH=src python3 -m maestroid.cli /tmp/scan-xapk/maestroid-testapp.xapk --strict-tools --enable-dataflow --output-dir out-ci-xapk \
+              && PYTHONPATH=src python3 -m maestroid.cli /tmp/scan-xapk/maestroid-testapp.xapk --strict-tools --enable-dataflow --require-complete --output-dir out-ci-xapk \
               && python3 scripts/check_expected_findings.py --output-dir out-ci-xapk"
 
       - name: Upload strict scan artifacts

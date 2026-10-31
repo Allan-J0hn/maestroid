@@ -127,6 +127,8 @@ class ApkUnpackPayload(TypedDict):
     debuggable: bool | None
     allow_backup: bool | None
     signing: SigningInfo
+    # verified, does_not_verify, unavailable or failed (see ApkUnpackSkill._verify_signature).
+    signature_verification: NotRequired[str]
     archive_file_count: int
     tooling: ToolingMap
 
@@ -175,6 +177,9 @@ class DecompilePackageRename(TypedDict):
 class DecompileAnalysisPayload(TypedDict):
     decompiler: str
     status: str
+    # What happened: executed, executed_with_errors, no_sources, timed_out, jadx_missing, launch_failed, failed_exit,
+    # failed_policy. status says "partial" for the last four alike.
+    outcome: NotRequired[str]
     source_root: str
     source_index: list[DecompileSourceIndexEntry]
     # Packages jadx --deobf renamed, from its map in the workspace; absent when no map was written.
@@ -299,6 +304,8 @@ class ReportGeneratorPayload(TypedDict):
     findings_json: dict[str, Any]
     report_md: str
     overview_md: NotRequired[str]
+    # run_manifest.json's completeness record (maestroid.completeness), computed once here.
+    completeness: NotRequired[dict[str, Any]]
 
 
 @dataclass
@@ -333,6 +340,8 @@ class RunContext:
     input_summary: dict[str, Any] | None = None
     # --keep-sources: the decompiled tree is copied to <output-dir>/decompiled/ (maestroid.kept_sources).
     keep_sources: bool = False
+    # --enable-obfuscan-secrets, so completeness can tell a requested obfuscan run that left no record.
+    enable_obfuscan_secrets: bool = False
     artifacts: dict[str, Artifact] = field(default_factory=dict)
     artifact_registry: dict[str, dict[str, Any]] = field(default_factory=dict)
     skill_runs: list[dict[str, Any]] = field(default_factory=list)
