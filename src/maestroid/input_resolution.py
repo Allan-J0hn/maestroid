@@ -20,6 +20,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 EXIT_INPUT_REJECTED = 3
+# --keep-sources refused: <output-dir>/decompiled already exists (maestroid.kept_sources).
+EXIT_OUTPUT_CONFLICT = 4
 
 XAPK_VERSION = 2
 MAX_MEMBER_BYTES = 1 << 30

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -16,7 +17,14 @@ from pathlib import Path
 
 from maestroid.artifacts import sha256_file, write_json_artifact, write_text_artifact
 from maestroid.config import RunConfig
-from maestroid.input_resolution import EXIT_INPUT_REJECTED, InputRejected, resolve_input
+from maestroid.input_resolution import EXIT_INPUT_REJECTED, EXIT_OUTPUT_CONFLICT, InputRejected, resolve_input
+from maestroid.kept_sources import (
+    KeepSourcesFailed,
+    git_ignore_warning,
+    keep_decompiled_sources,
+    kept_dir,
+    kept_dir_exists,
+)
 from maestroid.models import RunContext
 from maestroid.registry import build_skill_registry
 from maestroid.skills.decompile_analysis import JADX_DECOMPILE_FLAGS
@@ -103,6 +111,11 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Fail closed when tool versions violate reproducibility policy (jadx dev builds or a version other than tools/toolchain.lock.json)",
     )
+    parser.add_argument(
+        "--keep-sources",
+        action="store_true",
+        help="Keep the decompiled sources and resources in <output-dir>/decompiled/ (large; third-party code)",
+    )
     return parser.parse_args()
 
 
@@ -128,10 +141,12 @@ def main() -> None:
         obfuscan_command=tuple(args.obfuscan_command) if args.obfuscan_command else None,
         allow_network=args.allow_network,
         strict_tools=strict_tools,
+        keep_sources=args.keep_sources,
     )
 
     if not config.apk_path.exists():
         raise SystemExit(f"APK not found: {config.apk_path}")
+    _check_kept_sources_target(config)
 
     input_sha256 = sha256_file(config.apk_path)
     run_id = f"run-{uuid.uuid4()}"
@@ -170,6 +185,7 @@ def main() -> None:
             dataflow_source_sink_profile=config.dataflow_source_sink_profile,
             exploitability_policy_path=str(config.exploitability_policy_path),
             input_summary=resolved.summary,
+            keep_sources=config.keep_sources,
         )
 
         registry = build_skill_registry(config)
@@ -183,6 +199,18 @@ def main() -> None:
 
         schema = json.loads(config.schema_path.read_text(encoding="utf-8"))
         _validate_schema(findings_payload, schema)
+
+        decompiled_sources = None
+        if config.keep_sources:
+            # After the workflow, before any output: skills only read the tree, so it is the tree as analyzed, and a
+            # failed copy leaves no findings that point at missing files.
+            started = time.monotonic()
+            try:
+                decompiled_sources = keep_decompiled_sources(Path(workspace), config.output_dir, run_id)
+            except KeepSourcesFailed as error:
+                _fail_keep_sources(config, context, apk_sha256, error)
+            # Wall-clock time goes to stderr only; the manifest stays deterministic.
+            print(f"Kept decompiled sources in {time.monotonic() - started:.1f}s", file=sys.stderr)
 
         findings_artifact = write_json_artifact(config.output_dir, "findings.json", findings_payload)
         _register_persisted_artifact(
@@ -233,6 +261,8 @@ def main() -> None:
             "tooling": _collect_tooling_snapshot(context),
             "artifact_loop": artifact_loop,
         }
+        if decompiled_sources is not None:
+            run_manifest["decompiled_sources"] = decompiled_sources
         write_json_artifact(config.output_dir, "run_manifest.json", run_manifest)
 
         print(f"Run completed: {run_id}")
@@ -240,10 +270,57 @@ def main() -> None:
         print(f"Findings: {findings_artifact.path}")
         print(f"Report: {report_artifact.path}")
         print(f"APK overview: {overview_artifact.path}")
+        if decompiled_sources is not None:
+            print(f"Decompiled sources: {kept_dir(config.output_dir)}")
+
+
+def _check_kept_sources_target(config: RunConfig) -> None:
+    # Before anything is hashed, extracted or written, so a refused run leaves the output directory as it was.
+    if not config.keep_sources:
+        if kept_dir_exists(config.output_dir):
+            print(
+                f"Warning: {kept_dir(config.output_dir)} is from another run and does not match this run's findings or report.",
+                file=sys.stderr,
+            )
+        return
+    if kept_dir_exists(config.output_dir):
+        print(
+            f"Refusing --keep-sources: {kept_dir(config.output_dir)} already exists; "
+            "choose another --output-dir or move it away.",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_OUTPUT_CONFLICT)
+    warning = git_ignore_warning(config.output_dir, shutil.which("git"))
+    if warning:
+        print(warning, file=sys.stderr)
+
+
+def _fail_keep_sources(config: RunConfig, context: RunContext, apk_sha256: str, error: KeepSourcesFailed) -> None:
+    # The workflow completed, but the run did not: no outputs, a failed manifest, and the partial copy left in place.
+    location = config.output_dir / error.incomplete_path
+    incomplete = {"path": error.incomplete_path, "complete": False}
+    try:
+        _write_failed_manifest(
+            config, context, "failed", apk_sha256, f"keep_sources_failed: {error}", decompiled_sources=incomplete
+        )
+    except OSError as manifest_error:
+        print(
+            f"Keeping decompiled sources failed ({error}); writing run_manifest.json failed too ({manifest_error}). "
+            f"The partial copy, if any, is in {location}.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    print(f"Keeping decompiled sources failed: {error}. The partial copy, if any, is in {location}.", file=sys.stderr)
+    raise SystemExit(1)
 
 
 def _write_failed_manifest(
-    config: RunConfig, context: RunContext, terminal_state: str, apk_sha256: str | None, failure_reason: str
+    config: RunConfig,
+    context: RunContext,
+    terminal_state: str,
+    apk_sha256: str | None,
+    failure_reason: str,
+    decompiled_sources: dict | None = None,
 ) -> None:
     failed_manifest = {
         "run_id": context.run_id,
@@ -265,6 +342,8 @@ def _write_failed_manifest(
         "artifact_loop": _build_artifact_loop(context, {"findings": []}),
         "failure_reason": failure_reason,
     }
+    if decompiled_sources is not None:
+        failed_manifest["decompiled_sources"] = decompiled_sources
     write_json_artifact(config.output_dir, "run_manifest.json", failed_manifest)
 
 
