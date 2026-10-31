@@ -434,6 +434,7 @@ A run can finish while some analyses did not run fully: jadx missing, failing or
 - Reasons are fixed texts with counts or configured values only, never tool output or paths, so the record replays.
 - Not gaps: jadx exiting 3 after writing sources (some classes or methods failed; the report gives the count, and it happens on nearly every real app), an APK whose signature apksigner rejects or that is unsigned (a fact about the APK, reported as `Signature: does not verify`), and dataflow that was not requested.
 - `--require-complete` writes every output, then exits with code 5 when the run is incomplete. The strict container scan in CI uses it.
+- A `*_BIN` variable pointing at a file that does not exist gets a warning on stderr, and the tool is looked up on `PATH`; that is not a gap when the tool found there ran. `run_manifest.json`'s `tooling` names the binary each skill ran.
 
 ## Exit Codes
 

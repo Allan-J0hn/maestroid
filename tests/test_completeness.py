@@ -371,3 +371,50 @@ def test_live_full_run_is_complete(scan_tools: dict[str, str], tmp_path: Path, a
 def test_live_degraded_runs_are_incomplete(scan_tools: dict[str, str], tmp_path: Path, case: str, drop: tuple, extra: dict, expected: str) -> None:
     code, record = _live(tmp_path, TEST_APK, scan_tools, "--require-complete", drop=drop, **extra)
     assert code == EXIT_INCOMPLETE and record["complete"] is False and expected in gap_strings(record), (case, record)
+
+
+# A *_BIN pointing at a missing file: warned about, never a crash, and the manifest names the binary that ran.
+
+
+def _missing_tool_cli(tmp_path: Path, path_dir: Path | None, **env_extra: str) -> subprocess.CompletedProcess:
+    env = {key: value for key, value in os.environ.items() if key not in TOOL_VARS}
+    env.update(PATH=os.pathsep.join(filter(None, [str(path_dir) if path_dir else "", "/usr/bin", "/bin"])),
+               PYTHONPATH=str(REPO_ROOT / "src"), MAESTROID_STRICT_TOOLS="0", FAKE_JADX_MODE="sources", **env_extra)
+    return subprocess.run([sys.executable, "-m", "maestroid.cli", str(SAMPLE_APK), "--output-dir", "out"],
+                          cwd=tmp_path, env=env, capture_output=True, text=True, check=False)
+
+
+def test_missing_jadx_path_without_jadx_on_path_is_a_gap_not_a_crash(tmp_path: Path) -> None:
+    completed = _missing_tool_cli(tmp_path, None, JADX_BIN="/nonexistent/jadx")
+    assert completed.returncode == 0, completed.stderr
+    assert "Traceback" not in completed.stderr
+    assert "Warning: JADX_BIN=/nonexistent/jadx does not exist; the tool is looked up on PATH instead." in completed.stderr
+    manifest = _load(tmp_path / "out" / "run_manifest.json")
+    assert manifest["tooling"]["jadx"]["binary"] is None and manifest["tooling"]["jadx"]["version"] is None
+    assert "decompile-analysis:jadx_unavailable" in gap_strings(manifest["completeness"])
+
+
+def test_missing_jadx_path_with_jadx_on_path_records_the_jadx_that_ran(tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "jadx"
+    fake.write_text(FAKE_JADX, encoding="utf-8")
+    fake.chmod(0o755)
+    completed = _missing_tool_cli(tmp_path, bin_dir, JADX_BIN="/nonexistent/jadx")
+    assert completed.returncode == 0, completed.stderr
+    assert "Warning: JADX_BIN=/nonexistent/jadx does not exist" in completed.stderr
+    manifest = _load(tmp_path / "out" / "run_manifest.json")
+    assert manifest["tooling"]["jadx"]["binary"] == str(fake) and manifest["tooling"]["jadx"]["version"] == "1.5.6"
+    # The fallback jadx ran, so decompilation is not a gap.
+    assert not [gap for gap in manifest["completeness"]["gaps"] if gap["skill"] == "decompile-analysis"]
+
+
+def test_missing_aapt_and_apksigner_paths_do_not_crash(tmp_path: Path) -> None:
+    completed = _missing_tool_cli(tmp_path, None, AAPT_BIN="/nonexistent/aapt", APKSIGNER_BIN="/nonexistent/apksigner")
+    assert completed.returncode == 0, completed.stderr
+    assert "Traceback" not in completed.stderr
+    for name in ("AAPT_BIN", "APKSIGNER_BIN"):
+        assert f"Warning: {name}=/nonexistent/" in completed.stderr
+    manifest = _load(tmp_path / "out" / "run_manifest.json")
+    assert manifest["tooling"]["apksigner"]["binary"] is None
+    assert "apk-unpack:signing_unknown" in gap_strings(manifest["completeness"])

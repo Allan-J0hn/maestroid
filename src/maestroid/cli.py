@@ -159,6 +159,7 @@ def main() -> None:
     if not config.apk_path.exists():
         raise SystemExit(f"APK not found: {config.apk_path}")
     _check_kept_sources_target(config)
+    _warn_on_missing_tool_paths()
 
     input_sha256 = sha256_file(config.apk_path)
     run_id = f"run-{uuid.uuid4()}"
@@ -293,6 +294,17 @@ def main() -> None:
             print(warning, file=sys.stderr)
             if args.require_complete:
                 raise SystemExit(EXIT_INCOMPLETE)
+
+
+# Every *_BIN a skill reads; each skill falls back to PATH when the configured file does not exist.
+TOOL_ENV_VARS = ("AAPT_BIN", "AAPT2_BIN", "APKANALYZER_BIN", "APKSIGNER_BIN", "JADX_BIN")
+
+
+def _warn_on_missing_tool_paths() -> None:
+    for name in TOOL_ENV_VARS:
+        value = os.getenv(name)
+        if value and not Path(value).exists() and shutil.which(value) is None:
+            print(f"Warning: {name}={value} does not exist; the tool is looked up on PATH instead.", file=sys.stderr)
 
 
 def _check_kept_sources_target(config: RunConfig) -> None:
@@ -478,6 +490,18 @@ def _build_artifact_loop(context: RunContext, findings_payload: dict) -> dict:
 
 
 def _collect_tooling_snapshot(context: RunContext) -> dict:
+    # The binary each skill actually ran, which can differ from the environment when it fell back to PATH.
+    apk_tooling = (context.payloads.get("apk-unpack") or {}).get("tooling") or {}
+    decompile_tooling = (context.payloads.get("decompile-analysis") or {}).get("tooling") or {}
+    used_binaries = {
+        name: record.get("binary")
+        for name, record in (
+            ("aapt", apk_tooling.get("aapt")),
+            ("apksigner", apk_tooling.get("apksigner")),
+            ("jadx", decompile_tooling.get("jadx")),
+        )
+        if isinstance(record, dict)
+    }
     tool_specs = [
         {
             "name": "aapt",
@@ -512,13 +536,16 @@ def _collect_tooling_snapshot(context: RunContext) -> dict:
 
     result = {}
     for spec in tool_specs:
-        binary = os.getenv(spec["env"])
-        if not binary:
-            for fallback in spec["fallbacks"]:
-                resolved = shutil.which(fallback)
-                if resolved:
-                    binary = resolved
-                    break
+        if spec["name"] in used_binaries:
+            binary = used_binaries[spec["name"]]
+        else:
+            binary = os.getenv(spec["env"])
+            if not binary:
+                for fallback in spec["fallbacks"]:
+                    resolved = shutil.which(fallback)
+                    if resolved:
+                        binary = resolved
+                        break
 
         version = None
         if binary:
@@ -532,7 +559,8 @@ def _collect_tooling_snapshot(context: RunContext) -> dict:
                 )
                 output = (completed.stdout or completed.stderr).strip()
                 version = output.splitlines()[0] if output else None
-            except subprocess.SubprocessError:
+            except (OSError, subprocess.SubprocessError):
+                # A configured binary that does not exist or cannot run: the run goes on and records no version.
                 version = None
 
         result[spec["name"]] = {
