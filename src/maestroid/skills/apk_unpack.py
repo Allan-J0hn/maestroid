@@ -29,7 +29,7 @@ class ApkUnpackSkill(Skill):
         badging_command = self._build_badging_command(aapt_bin)
         badging = self._run_optional_command([badging_command] if badging_command else [])
         signing_command = [apksigner_bin, "verify", "--print-certs", str(self.apk_path)] if apksigner_bin else None
-        signing = self._run_optional_command([signing_command] if signing_command else [])
+        signing, signature_verification = self._verify_signature(signing_command)
 
         package_name = self._extract_package_name(badging) or package_name
         version_name = self._extract_value(badging, r"versionName='([^']+)'") or "unknown"
@@ -48,6 +48,7 @@ class ApkUnpackSkill(Skill):
             "debuggable": debuggable,
             "allow_backup": None,
             "signing": self._extract_signing(signing),
+            "signature_verification": signature_verification,
             "archive_file_count": file_count,
             "tooling": {
                 "aapt": {
@@ -117,6 +118,21 @@ class ApkUnpackSkill(Skill):
             except subprocess.SubprocessError:
                 continue
         return ""
+
+    def _verify_signature(self, command: list[str] | None) -> tuple[str, str]:
+        """apksigner's output and what it established: verified, does_not_verify (a fact about the APK, e.g. unsigned),
+        unavailable (no apksigner) or failed (it could not run: no Java, a crash, a timeout)."""
+        if command is None or shutil.which(command[0]) is None:
+            return "", "unavailable"
+        try:
+            completed = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return "", "failed"
+        if completed.returncode == 0:
+            return completed.stdout, "verified"
+        # apksigner exits 1 and prints DOES NOT VERIFY first when it read the APK and rejected its signature.
+        first_line = ((completed.stdout or "") + (completed.stderr or "")).lstrip().split("\n", 1)[0].strip()
+        return "", "does_not_verify" if first_line == "DOES NOT VERIFY" else "failed"
 
     def _extract_value(self, text: str, pattern: str) -> str | None:
         if not text:

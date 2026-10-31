@@ -424,13 +424,25 @@ maestroid /path/to/app.apk --output-dir ./out/app --keep-sources
 - The copy goes to `decompiled.incomplete-<run_id>/` and is renamed to `decompiled/` when complete, so `decompiled/` only ever holds a complete tree. If the copy fails (disk full, permissions, a name collision), the run fails with exit code 1: no `findings.json`, `report.md` or `apk-overview.md`, a `run_manifest.json` with `terminal_state: failed`, `failure_reason: keep_sources_failed: ...` and `decompiled_sources: {path: "decompiled.incomplete-<run_id>", complete: false}`. The partial copy is left in place for you to remove. If writing that manifest fails too, stderr says so.
 - Residual race: the CLI checks that `decompiled/` does not exist just before the rename, but on Linux a rename replaces an empty directory created in between. Don't point two runs at one output directory.
 
+## Run Completeness
+
+A run can finish while some analyses did not run fully: jadx missing, failing or timing out, no manifest parser, aapt badging without output, apksigner missing or unable to run, dataflow without sources. Such a run still ends with `terminal_state: completed_review_required`, so maestroid says it is incomplete:
+
+- `run_manifest.json` always has `completeness`: `complete`, `gaps` (sorted by skill and code; each with `skill`, `code`, `reason`, `affects`, and `caused_by` when an upstream gap explains it) and `not_requested` (dataflow without `--enable-dataflow`). Gap codes: `jadx_unavailable`, `jadx_launch_failed`, `jadx_failed`, `jadx_timed_out`, `jadx_no_sources`, `jadx_rejected_by_policy`, `manifest_unavailable`, `manifest_bound_by_name`, `manifest_references_unresolved`, `app_identity_unknown`, `signing_unknown`, `no_sources`, `obfuscan_failed`, `dataflow_failed`, `run_failed` (failed manifests), and `skill_partial`/`skill_failed` for any other skill that did not succeed.
+- `findings.json` lists the same gaps as `<skill>:<code>` in `run.failure_reasons`.
+- `report.md` and `apk-overview.md` open with an "Incomplete run" block naming each cause and which findings are missing; stderr gets one warning line.
+- Reasons are fixed texts with counts or configured values only, never tool output or paths, so the record replays.
+- Not gaps: jadx exiting 3 after writing sources (some classes or methods failed; the report gives the count, and it happens on nearly every real app), an APK whose signature apksigner rejects or that is unsigned (a fact about the APK, reported as `Signature: does not verify`), and dataflow that was not requested.
+- `--require-complete` writes every output, then exits with code 5 when the run is incomplete. The strict container scan in CI uses it.
+
 ## Exit Codes
 
-- 0: run completed.
+- 0: run completed (complete or not, unless `--require-complete`).
 - 1: workflow failure, or the `--keep-sources` copy failed.
 - 2: usage error (argparse).
 - 3: input rejected (see Accepted Inputs).
 - 4: `--keep-sources` refused because `<output-dir>/decompiled` already exists.
+- 5: `--require-complete` and the run is incomplete; every output was written.
 
 ## Manifest Analysis
 

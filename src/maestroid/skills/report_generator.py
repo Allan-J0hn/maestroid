@@ -6,6 +6,7 @@ from typing import Any, cast
 
 from maestroid.analysis.code_index import build_code_index
 from maestroid.analysis.ownership import OwnershipContext, build_ownership_index
+from maestroid.completeness import assess_completeness, gap_strings, report_block
 from maestroid.models import ApkUnpackPayload, DecompileAnalysisPayload, LLMTriagePayload, ManifestAnalysisPayload, ReportGeneratorPayload, SkillResult, TriagedFinding
 from maestroid.skills.base import Skill, SkillMeta
 
@@ -39,6 +40,13 @@ class ReportGeneratorSkill(Skill):
                 priority = "P3"
             priority_band[priority] += 1
 
+        # Computed once: findings.json, both reports and run_manifest.json all show this record.
+        completeness = assess_completeness(
+            context.skill_runs,
+            context.payloads,
+            enable_dataflow=bool(context.enable_dataflow),
+            enable_obfuscan=bool(getattr(context, "enable_obfuscan_secrets", False)),
+        )
         findings_json: dict[str, Any] = {
             "schema_version": "1.0.0",
             "run": {
@@ -46,7 +54,7 @@ class ReportGeneratorSkill(Skill):
                 "started_at": datetime.now(timezone.utc).isoformat(),
                 "ended_at": datetime.now(timezone.utc).isoformat(),
                 "status": "blocked_review_required",
-                "failure_reasons": [],
+                "failure_reasons": gap_strings(completeness),
                 "exploitability_policy": {
                     "profile": context.exploitability_profile,
                     "path": context.exploitability_policy_path,
@@ -81,12 +89,15 @@ class ReportGeneratorSkill(Skill):
         overview = self._build_overview(apk_payload, attack_surface_payload, decompile_payload, OwnershipContext.from_payloads(context.payloads))
         overview["input_line"] = _input_line(getattr(context, "input_summary", None), apk_payload["package_name"])
         overview["keep_sources"] = bool(getattr(context, "keep_sources", False))
+        overview["completeness_block"] = report_block(completeness)
+        overview["signature_line"] = _signature_line(apk_payload.get("signature_verification"))
         overview_md = self._build_overview_markdown(apk_payload, overview)
         report_md = self._build_markdown(findings_json, overview)
         payload: ReportGeneratorPayload = {
             "findings_json": findings_json,
             "report_md": report_md,
             "overview_md": overview_md,
+            "completeness": completeness,
         }
         return SkillResult(
             status="success",
@@ -196,11 +207,13 @@ class ReportGeneratorSkill(Skill):
         lines = [
             "# Maestroid Static Security Report",
             "",
+            *overview.get("completeness_block", []),
             "## Executive Summary",
             f"- Package: {apk['package_name']}",
             f"- SHA-256: {apk['sha256']}",
             *([f"- Input: {overview['input_line']}"] if overview.get("input_line") else []),
             *([f"- Decompiled sources: {KEPT_SOURCES_LINE}"] if overview.get("keep_sources") else []),
+            *([overview["signature_line"]] if overview.get("signature_line") else []),
             f"- Total findings: {summary['total_findings']}",
             f"- Severity breakdown: {summary['by_severity']}",
             f"- Priority breakdown: {summary.get('by_priority', {'P1': 0, 'P2': 0, 'P3': 0})}",
@@ -303,10 +316,12 @@ class ReportGeneratorSkill(Skill):
         lines = [
             "# APK Technical Overview",
             "",
+            *overview.get("completeness_block", []),
             "## Identity",
             f"- Package: {apk['package_name']}",
             f"- Version: {apk['version_name']} ({apk['version_code']})",
             f"- SDK: minSdk={apk['min_sdk']} targetSdk={apk['target_sdk']}",
+            *([overview["signature_line"]] if overview.get("signature_line") else []),
             *([f"- Input: {overview['input_line']}"] if overview.get("input_line") else []),
             "",
             "## Attack Surface Summary",
@@ -385,6 +400,17 @@ def _input_line(input_summary: dict[str, Any] | None, analyzed_package: str) -> 
     if warnings:
         line += f"; input warnings: {'; '.join(warnings)}"
     return line
+
+
+def _signature_line(verification: str | None) -> str | None:
+    # A verified signature is shown in findings.json; the zero certificate of the other cases is not a real one.
+    if verification == "does_not_verify":
+        return "- Signature: does not verify (apksigner rejected the APK's signature, or it is unsigned)"
+    if verification == "unavailable":
+        return "- Signature: unknown (apksigner was not found)"
+    if verification == "failed":
+        return "- Signature: unknown (apksigner could not run)"
+    return None
 
 
 def _decompilation_summary(decompile_payload: DecompileAnalysisPayload | None) -> dict[str, Any]:

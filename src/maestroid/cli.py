@@ -17,7 +17,14 @@ from pathlib import Path
 
 from maestroid.artifacts import sha256_file, write_json_artifact, write_text_artifact
 from maestroid.config import RunConfig
-from maestroid.input_resolution import EXIT_INPUT_REJECTED, EXIT_OUTPUT_CONFLICT, InputRejected, resolve_input
+from maestroid.completeness import assess_completeness, stderr_line
+from maestroid.input_resolution import (
+    EXIT_INCOMPLETE,
+    EXIT_INPUT_REJECTED,
+    EXIT_OUTPUT_CONFLICT,
+    InputRejected,
+    resolve_input,
+)
 from maestroid.kept_sources import (
     KeepSourcesFailed,
     git_ignore_warning,
@@ -116,6 +123,11 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Keep the decompiled sources and resources in <output-dir>/decompiled/ (large; third-party code)",
     )
+    parser.add_argument(
+        "--require-complete",
+        action="store_true",
+        help=f"Exit with code {EXIT_INCOMPLETE} after writing every output when the run is incomplete",
+    )
     return parser.parse_args()
 
 
@@ -186,6 +198,7 @@ def main() -> None:
             exploitability_policy_path=str(config.exploitability_policy_path),
             input_summary=resolved.summary,
             keep_sources=config.keep_sources,
+            enable_obfuscan_secrets=config.enable_obfuscan_secrets,
         )
 
         registry = build_skill_registry(config)
@@ -236,6 +249,8 @@ def main() -> None:
             producer_skill="report-generator",
         )
         artifact_loop = _build_artifact_loop(context, findings_payload)
+        # The record report-generator computed and showed in findings.json and both reports.
+        completeness = context.payloads["report-generator"]["completeness"]
         _warn_on_declared_package(context.input_summary, findings_payload["apk"]["package_name"])
 
         run_manifest = {
@@ -260,6 +275,7 @@ def main() -> None:
             "input": context.input_summary,
             "tooling": _collect_tooling_snapshot(context),
             "artifact_loop": artifact_loop,
+            "completeness": completeness,
         }
         if decompiled_sources is not None:
             run_manifest["decompiled_sources"] = decompiled_sources
@@ -272,6 +288,11 @@ def main() -> None:
         print(f"APK overview: {overview_artifact.path}")
         if decompiled_sources is not None:
             print(f"Decompiled sources: {kept_dir(config.output_dir)}")
+        warning = stderr_line(completeness)
+        if warning:
+            print(warning, file=sys.stderr)
+            if args.require_complete:
+                raise SystemExit(EXIT_INCOMPLETE)
 
 
 def _check_kept_sources_target(config: RunConfig) -> None:
@@ -341,6 +362,13 @@ def _write_failed_manifest(
         "tooling": _collect_tooling_snapshot(context),
         "artifact_loop": _build_artifact_loop(context, {"findings": []}),
         "failure_reason": failure_reason,
+        "completeness": assess_completeness(
+            context.skill_runs,
+            context.payloads,
+            enable_dataflow=config.enable_dataflow,
+            enable_obfuscan=config.enable_obfuscan_secrets,
+            run_failed=True,
+        ),
     }
     if decompiled_sources is not None:
         failed_manifest["decompiled_sources"] = decompiled_sources
