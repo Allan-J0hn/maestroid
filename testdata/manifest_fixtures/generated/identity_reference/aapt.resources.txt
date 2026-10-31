@@ -1,0 +1,13 @@
+Package Groups (1)
+Package Group 0 id=0x7f packageCount=1 name=com.example.identityref
+  Package 0 id=0x7f name=com.example.identityref
+    type 0 configCount=1 entryCount=1
+      spec resource 0x7f010000 com.example.identityref:bool/debuggable: flags=0x00000000
+      config (default):
+        resource 0x7f010000 com.example.identityref:bool/debuggable: t=0x12 d=0xffffffff (s=0x0008 r=0x00)
+          (boolean) true
+    type 1 configCount=1 entryCount=1
+      spec resource 0x7f020000 com.example.identityref:string/version_name: flags=0x00000000
+      config (default):
+        resource 0x7f020000 com.example.identityref:string/version_name: t=0x03 d=0x00000000 (s=0x0008 r=0x00)
+          (string8) "2.12"

@@ -207,6 +207,7 @@ def build_manifest_payload(
     table_loader: Callable[[], ResourceTable | None] | None = None,
     min_sdk_hint: int | None = None,
     target_sdk_hint: int | None = None,
+    include_app_identity: bool = False,
 ) -> dict:
     manifest = document.manifest or XmlElement(tag="manifest")
     application = manifest.child("application")
@@ -227,6 +228,12 @@ def build_manifest_payload(
     # Hints come from another tool's view of the same APK (aapt badging); they only flag disagreement.
     sdk_mismatch = bool(min_sdk_hint and min_sdk_hint != min_sdk) or bool(target_sdk_hint and target_sdk_hint != target_sdk)
 
+    # Only when badging did not supply them: reading references here can load the resource table.
+    app_identity = (
+        _read_app_identity(reader, manifest, application, package, (min_sdk, min_source), (target_sdk, target_source))
+        if include_app_identity
+        else None
+    )
     app_permission = reader.string(application, "permission", "application")
     app_enabled_fact = reader.boolean(application, "enabled", "application")
     app_enabled = _possibly_true(app_enabled_fact, default=True)
@@ -372,6 +379,7 @@ def build_manifest_payload(
             "allow_backup": _possibly_true(allow_backup_fact, default=True),
             "allow_backup_reason": _bool_reason(allow_backup_fact),
         },
+        **({"app_identity": app_identity} if app_identity is not None else {}),
         "sdk_mismatch": sdk_mismatch,
         "warnings": sorted(set(exported_warnings + reader.warnings)),
         "resolution_stats": {
@@ -380,6 +388,50 @@ def build_manifest_payload(
             "resource_table_loaded": reader._table is not None,
         },
     }
+
+
+def _read_app_identity(
+    reader: ManifestReader,
+    manifest: XmlElement,
+    application: XmlElement | None,
+    package: str,
+    min_sdk: tuple[int, str],
+    target_sdk: tuple[int, str],
+) -> dict:
+    """The facts aapt badging prints, read from the binary manifest; None for each one that is not known.
+
+    A framework-default SDK level (no uses-sdk) is not a value the manifest states, and an unresolved or
+    configuration-dependent reference is unknown, never its reference text or the platform default.
+    """
+    version_code = _single_value(reader, manifest.attr("versionCode"))
+    version_name = _single_value(reader, manifest.attr("versionName"))
+    debuggable_value = application.attr("debuggable") if application is not None else None
+    if debuggable_value is None or debuggable_value.is_null:
+        debuggable: bool | None = False  # absent: not debuggable, as badging reports it
+    else:
+        resolved = _single_value(reader, debuggable_value)
+        debuggable = coerce_bool(resolved) if resolved is not None else None
+    code = coerce_int(version_code) if version_code is not None else None
+    return {
+        "package_name": package or None,
+        # Decimal, as badging prints it: aapt dumps an integer versionCode in hex.
+        "version_code": str(code) if code is not None else None,
+        "version_name": coerce_str(version_name) if version_name is not None else None,
+        "min_sdk": min_sdk[0] if min_sdk[1] == "manifest" else None,
+        "target_sdk": target_sdk[0] if target_sdk[1] == "manifest" else None,
+        "debuggable": debuggable,
+    }
+
+
+def _single_value(reader: ManifestReader, value: ResValue | None) -> ResValue | None:
+    if value is None or value.is_null:
+        return None
+    if not value.is_reference:
+        return value
+    resolution = reader.resolve(value)
+    if not resolution.resolved or resolution.config_dependent:
+        return None
+    return resolution.baseline if resolution.baseline is not None else resolution.values[0]
 
 
 def _resolve_exported(

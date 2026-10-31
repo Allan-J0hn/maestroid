@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Any, cast
 
+from maestroid.analysis.app_identity import FILE_NAME, UNKNOWN, resolve_app_identity
 from maestroid.analysis.code_index import build_code_index
 from maestroid.analysis.ownership import OwnershipContext, build_ownership_index
 from maestroid.completeness import assess_completeness, gap_strings, report_block
@@ -40,6 +41,8 @@ class ReportGeneratorSkill(Skill):
                 priority = "P3"
             priority_band[priority] += 1
 
+        # Badging, else the binary manifest, else the file name: the identity ownership attributed code against.
+        identity = resolve_app_identity(context.payloads)
         # Computed once: findings.json, both reports and run_manifest.json all show this record.
         completeness = assess_completeness(
             context.skill_runs,
@@ -62,12 +65,12 @@ class ReportGeneratorSkill(Skill):
             },
             "apk": {
                 "sha256": context.apk_sha256,
-                "package_name": apk_payload["package_name"],
-                "version_name": apk_payload["version_name"],
-                "version_code": apk_payload["version_code"],
-                "min_sdk": int(apk_payload["min_sdk"]),
-                "target_sdk": int(apk_payload["target_sdk"]),
-                "debuggable": bool(apk_payload["debuggable"]),
+                "package_name": identity["package_name"],
+                "version_name": identity["version_name"],
+                "version_code": identity["version_code"],
+                "min_sdk": int(identity["min_sdk"]),
+                "target_sdk": int(identity["target_sdk"]),
+                "debuggable": bool(identity["debuggable"]),
                 "allow_backup": _allow_backup(apk_payload, attack_surface_payload),
                 "signing": apk_payload["signing"],
             },
@@ -87,11 +90,12 @@ class ReportGeneratorSkill(Skill):
         }
 
         overview = self._build_overview(apk_payload, attack_surface_payload, decompile_payload, OwnershipContext.from_payloads(context.payloads))
-        overview["input_line"] = _input_line(getattr(context, "input_summary", None), apk_payload["package_name"])
+        overview["input_line"] = _input_line(getattr(context, "input_summary", None), identity["package_name"])
+        overview["identity_display"] = _identity_display(identity)
         overview["keep_sources"] = bool(getattr(context, "keep_sources", False))
         overview["completeness_block"] = report_block(completeness)
         overview["signature_line"] = _signature_line(apk_payload.get("signature_verification"))
-        overview_md = self._build_overview_markdown(apk_payload, overview)
+        overview_md = self._build_overview_markdown(findings_json["apk"], overview)
         report_md = self._build_markdown(findings_json, overview)
         payload: ReportGeneratorPayload = {
             "findings_json": findings_json,
@@ -203,13 +207,14 @@ class ReportGeneratorSkill(Skill):
 
     def _build_markdown(self, findings_json: dict, overview: dict[str, Any]) -> str:
         apk = findings_json["apk"]
+        shown = {**apk, **overview.get("identity_display", {})}
         summary = findings_json["summary"]
         lines = [
             "# Maestroid Static Security Report",
             "",
             *overview.get("completeness_block", []),
             "## Executive Summary",
-            f"- Package: {apk['package_name']}",
+            f"- Package: {shown['package_name']}",
             f"- SHA-256: {apk['sha256']}",
             *([f"- Input: {overview['input_line']}"] if overview.get("input_line") else []),
             *([f"- Decompiled sources: {KEPT_SOURCES_LINE}"] if overview.get("keep_sources") else []),
@@ -219,8 +224,8 @@ class ReportGeneratorSkill(Skill):
             f"- Priority breakdown: {summary.get('by_priority', {'P1': 0, 'P2': 0, 'P3': 0})}",
             "",
             "## APK Technical Overview",
-            f"- Runtime identity: package={apk['package_name']} version={apk['version_name']} ({apk['version_code']})",
-            f"- Platform targeting: minSdk={apk['min_sdk']} targetSdk={apk['target_sdk']}",
+            f"- Runtime identity: package={shown['package_name']} version={apk['version_name']} ({apk['version_code']})",
+            f"- Platform targeting: minSdk={shown['min_sdk']} targetSdk={shown['target_sdk']}",
             f"- Component mix: {overview['component_counts']}",
             f"- Exported components without permission: {len(overview['exported_without_permission'])}",
             f"- Deep link handlers: {overview['deep_link_count']}",
@@ -312,15 +317,16 @@ class ReportGeneratorSkill(Skill):
         )
         return "\n".join(lines) + "\n"
 
-    def _build_overview_markdown(self, apk: ApkUnpackPayload, overview: dict[str, Any]) -> str:
+    def _build_overview_markdown(self, apk: dict[str, Any], overview: dict[str, Any]) -> str:
+        shown = {**apk, **overview.get("identity_display", {})}
         lines = [
             "# APK Technical Overview",
             "",
             *overview.get("completeness_block", []),
             "## Identity",
-            f"- Package: {apk['package_name']}",
+            f"- Package: {shown['package_name']}",
             f"- Version: {apk['version_name']} ({apk['version_code']})",
-            f"- SDK: minSdk={apk['min_sdk']} targetSdk={apk['target_sdk']}",
+            f"- SDK: minSdk={shown['min_sdk']} targetSdk={shown['target_sdk']}",
             *([overview["signature_line"]] if overview.get("signature_line") else []),
             *([f"- Input: {overview['input_line']}"] if overview.get("input_line") else []),
             "",
@@ -400,6 +406,20 @@ def _input_line(input_summary: dict[str, Any] | None, analyzed_package: str) -> 
     if warnings:
         line += f"; input warnings: {'; '.join(warnings)}"
     return line
+
+
+def _identity_display(identity: dict[str, Any]) -> dict[str, Any]:
+    # Values that are not facts about the APK say so; findings.json keeps its schema's integers and strings.
+    sources = identity["field_sources"]
+    shown: dict[str, Any] = {}
+    if sources["package_name"] == FILE_NAME:
+        shown["package_name"] = f"{identity['package_name']} (file name; package unknown)"
+    elif sources["package_name"] == UNKNOWN:
+        shown["package_name"] = "unknown"
+    for field in ("min_sdk", "target_sdk"):
+        if sources[field] == UNKNOWN:
+            shown[field] = "unknown"
+    return shown
 
 
 def _signature_line(verification: str | None) -> str | None:

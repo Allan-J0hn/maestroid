@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ground-truth manifest: a literal android:debuggable and a large versionCode. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.identitydebug"
+    android:versionCode="2147483"
+    android:versionName="3.4.5-beta">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+
+    <application android:debuggable="true" />
+</manifest>

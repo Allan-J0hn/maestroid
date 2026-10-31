@@ -129,6 +129,8 @@ class ApkUnpackPayload(TypedDict):
     signing: SigningInfo
     # verified, does_not_verify, unavailable or failed (see ApkUnpackSkill._verify_signature).
     signature_verification: NotRequired[str]
+    # Per identity field: badging, file-name (package_name only) or unknown.
+    field_sources: NotRequired[dict[str, str]]
     archive_file_count: int
     tooling: ToolingMap
 
@@ -159,6 +161,9 @@ class ManifestAnalysisPayload(TypedDict):
     network_security_config: dict[str, Any] | None
     application: NotRequired[dict[str, Any]]
     provenance: ManifestProvenance
+    # Package, versions, SDK levels and debuggable from the binary manifest, None when not stated or not
+    # resolvable; present only when aapt badging did not supply every field (maestroid.analysis.app_identity).
+    app_identity: NotRequired[dict[str, Any]]
     warnings: list[str]
     notes: str
     tooling: ToolingMap

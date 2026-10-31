@@ -80,6 +80,7 @@ class ManifestAnalysisSkill(Skill):
             table_loader=lambda: self._load_resource_table(resource_tool, tooling),
             min_sdk_hint=min_sdk_hint,
             target_sdk_hint=target_sdk_hint,
+            include_app_identity=self._badging_incomplete(context),
         )
         resolution_stats = built.pop("resolution_stats")
         sdk_mismatch = built.pop("sdk_mismatch")
@@ -124,6 +125,11 @@ class ManifestAnalysisSkill(Skill):
             "tooling": {},
         }
         return payload
+
+    def _badging_incomplete(self, context) -> bool:
+        # The binary manifest's identity facts are recorded only for fields badging did not supply.
+        sources = (context.payloads.get("apk-unpack") or {}).get("field_sources") or {}
+        return any(source != "badging" for source in sources.values())
 
     def _sdk_hints(self, context) -> tuple[int | None, int | None]:
         apk_unpack = context.payloads.get("apk-unpack", {})

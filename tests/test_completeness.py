@@ -24,6 +24,10 @@ ANALYSIS_SKILLS = ["rule-engine", "secrets-scan"]
 TAIL_SKILLS = ["findings-normalizer", "risk-scorer", "llm-triage"]
 
 
+BADGING_IDENTITY = {"package_name": "com.example.app", "version_name": "2.12", "version_code": "28", "min_sdk": 21,
+                    "target_sdk": 35, "debuggable": False}
+
+
 def _runs(statuses: dict[str, str]) -> list[dict[str, Any]]:
     return [{"skill": skill, "status": status} for skill, status in statuses.items()]
 
@@ -33,7 +37,8 @@ def _complete_inputs(dataflow: bool = True) -> tuple[dict[str, str], dict[str, A
                 **{skill: "success" for skill in ANALYSIS_SKILLS}, **({"dataflow-analysis": "success"} if dataflow else {}),
                 **{skill: "success" for skill in TAIL_SKILLS}}
     payloads = {
-        "apk-unpack": {"signature_verification": "verified"},
+        "apk-unpack": {"signature_verification": "verified", **BADGING_IDENTITY,
+                       "field_sources": {field: "badging" for field in BADGING_IDENTITY}},
         "manifest-analysis": {"provenance": {"source": "aapt-xmltree",
                                              "reference_resolution": {"references_unresolved": 0, "resource_table_loaded": True}}},
         "decompile-analysis": {"outcome": "executed_with_errors", "tooling": {"jadx": {"java_files": 764, "timeout_seconds": 1800}}},
@@ -111,10 +116,43 @@ def test_only_an_apksigner_that_did_not_run_is_a_signing_gap(verification: str, 
         assert report_block(record)[1].startswith("> - Signature: apksigner ")
 
 
-def test_badging_without_output_is_an_identity_gap() -> None:
+def _badging_failed(payloads: dict[str, Any], package_from_file: str = "renamed") -> None:
+    payloads["apk-unpack"].update(package_name=package_from_file, version_name="unknown", version_code="unknown",
+                                  min_sdk=0, target_sdk=0, debuggable=None,
+                                  field_sources={**{field: "unknown" for field in BADGING_IDENTITY}, "package_name": "file-name"})
+
+
+def test_badging_without_output_is_an_identity_gap_listing_each_field() -> None:
     statuses, payloads = _complete_inputs()
     statuses["apk-unpack"] = "partial"
-    assert _codes(_assess(statuses, payloads)) == ["apk-unpack:app_identity_unknown"]
+    _badging_failed(payloads)
+    record = _assess(statuses, payloads)
+    assert _codes(record) == ["apk-unpack:app_identity_unknown"]
+    assert record["gaps"][0]["reason"] == (
+        "neither aapt badging nor the binary manifest gave: debuggable, min_sdk, package_name, target_sdk, version_code, version_name"
+    )
+    assert record["gaps"][0]["affects"] == ["first-party attribution"]
+    assert record["field_sources"]["package_name"] == "file-name"
+
+
+def test_badging_without_output_is_complete_when_the_binary_manifest_states_every_field() -> None:
+    statuses, payloads = _complete_inputs()
+    statuses["apk-unpack"] = "partial"
+    _badging_failed(payloads)
+    payloads["manifest-analysis"]["app_identity"] = dict(BADGING_IDENTITY)
+    record = _assess(statuses, payloads)
+    assert record["complete"] is True
+    assert set(record["field_sources"].values()) == {"binary-manifest"}
+
+
+def test_a_field_the_binary_manifest_lacks_stays_a_gap_and_apkanalyzer_does_not_count() -> None:
+    statuses, payloads = _complete_inputs()
+    statuses["apk-unpack"] = "partial"
+    _badging_failed(payloads)
+    payloads["manifest-analysis"]["app_identity"] = {**BADGING_IDENTITY, "min_sdk": None, "target_sdk": None}
+    assert _assess(statuses, payloads)["gaps"][0]["reason"].endswith("gave: min_sdk, target_sdk")
+    payloads["manifest-analysis"]["provenance"]["source"] = "apkanalyzer-manifest-print"
+    assert any("package_name" in gap["reason"] for gap in _assess(statuses, payloads)["gaps"])
 
 
 @pytest.mark.parametrize(

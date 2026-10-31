@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from maestroid.analysis.app_identity import app_package as resolved_app_package
 from maestroid.analysis.code_index import CodeIndex
 
 
@@ -92,8 +93,8 @@ class OwnershipContext:
 
     @classmethod
     def from_payloads(cls, payloads: Mapping[str, object], library_list: LibraryList | None = None) -> OwnershipContext:
-        apk_payload = payloads.get("apk-unpack")
-        app_package = str(apk_payload.get("package_name", "")).strip() if isinstance(apk_payload, Mapping) else ""
+        # The resolved identity: badging, else the binary manifest, else the file name.
+        app_package = resolved_app_package(payloads)
         decompile_payload = payloads.get("decompile-analysis")
         renames = decompile_payload.get("package_renames", []) if isinstance(decompile_payload, Mapping) else []
         original_packages = {

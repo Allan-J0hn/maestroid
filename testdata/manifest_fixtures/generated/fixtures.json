@@ -19,6 +19,14 @@
       "apk_sha256": "14eb10cdf7d71d0a64e2a2776c7312b5d91a229b63aced4b2851779d4486712f",
       "source": "src/backup_reference"
     },
+    "identity_debuggable": {
+      "apk_sha256": "4c007ee6a9ebc3ad7d52c7d7a617ce47a2dc93063168421b8b89e0f2c6ae38a9",
+      "source": "src/identity_debuggable"
+    },
+    "identity_reference": {
+      "apk_sha256": "588c1040411f8a397f51ca52d99441f499251aabb087fe12cc98484ad7508405",
+      "source": "src/identity_reference"
+    },
     "legacy_provider": {
       "apk_sha256": "c434e01a021053e98f4047e9f6349f4a7fdced13e6456ca0f10c00412605a36a",
       "source": "src/legacy_provider"

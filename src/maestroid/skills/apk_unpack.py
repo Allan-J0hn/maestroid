@@ -38,6 +38,21 @@ class ApkUnpackSkill(Skill):
         min_sdk = int(self._extract_value(badging, r"(?m)^(?:sdkVersion|minSdkVersion):'(\d+)'") or 0)
         target_sdk = int(self._extract_value(badging, r"targetSdkVersion:'(\d+)'") or 0)
         debuggable = "application-debuggable" in badging if badging else None
+        # Which fields badging supplied; the rest are fallbacks that maestroid.analysis.app_identity replaces with
+        # the binary manifest's values when it has them.
+        extracted = {
+            "package_name": self._extract_package_name(badging) is not None,
+            "version_name": version_name != "unknown",
+            "version_code": version_code != "unknown",
+            "min_sdk": min_sdk > 0,
+            "target_sdk": target_sdk > 0,
+            # apkanalyzer's summary has no debuggable flag; only aapt badging says application-debuggable or not.
+            "debuggable": bool(badging) and "package: name=" in badging,
+        }
+        field_sources = {
+            field: "badging" if found else ("file-name" if field == "package_name" else "unknown")
+            for field, found in sorted(extracted.items())
+        }
 
         payload: ApkUnpackPayload = {
             "package_name": package_name,
@@ -49,6 +64,7 @@ class ApkUnpackSkill(Skill):
             "allow_backup": None,
             "signing": self._extract_signing(signing),
             "signature_verification": signature_verification,
+            "field_sources": field_sources,
             "archive_file_count": file_count,
             "tooling": {
                 "aapt": {

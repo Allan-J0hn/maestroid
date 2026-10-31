@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ground-truth manifest: versionName and debuggable through references, no uses-sdk (framework defaults). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.identityref"
+    android:versionCode="28"
+    android:versionName="@string/version_name">
+
+    <application android:debuggable="@bool/debuggable" />
+</manifest>
