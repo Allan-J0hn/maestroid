@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from maestroid.analysis.app_identity import BADGING, resolve_app_identity, unresolved_fields
+
 CODE_FINDINGS = "code findings"
 SECRET_FINDINGS = "secret findings"
 DATAFLOW_FINDINGS = "dataflow findings"
@@ -61,7 +63,8 @@ def assess_completeness(
     gaps: list[dict[str, Any]] = []
     handled = {"apk-unpack", "manifest-analysis", "decompile-analysis", "rule-engine", "secrets-scan", "dataflow-analysis"}
 
-    gaps.extend(_apk_unpack_gaps(statuses, _payload(payloads, "apk-unpack")))
+    identity = resolve_app_identity(payloads)
+    gaps.extend(_apk_unpack_gaps(statuses, _payload(payloads, "apk-unpack"), identity))
     gaps.extend(_manifest_gaps(statuses, _payload(payloads, "manifest-analysis")))
     decompile_gap = _decompile_gap(statuses, _payload(payloads, "decompile-analysis"), enable_dataflow)
     if decompile_gap:
@@ -96,7 +99,12 @@ def assess_completeness(
         gaps.append(_gap("run", "run_failed", "the run stopped before writing findings", []))
 
     gaps.sort(key=lambda gap: (gap["skill"], gap["code"]))
-    return {"complete": not gaps, "gaps": gaps, "not_requested": sorted(not_requested)}
+    record: dict[str, Any] = {"complete": not gaps, "gaps": gaps, "not_requested": sorted(not_requested)}
+    sources = identity["field_sources"]
+    if "apk-unpack" in statuses and any(source != BADGING for source in sources.values()):
+        # Only when something did not come from badging, so a complete run's record stays as it was.
+        record["field_sources"] = dict(sorted(sources.items()))
+    return record
 
 
 def gap_strings(completeness: Mapping[str, Any]) -> list[str]:
@@ -127,19 +135,23 @@ def stderr_line(completeness: Mapping[str, Any]) -> str | None:
     return f"Warning: incomplete run: {', '.join(gap_strings(completeness))} (see completeness in run_manifest.json)"
 
 
-def _apk_unpack_gaps(statuses: Mapping[str, str], payload: Mapping[str, Any]) -> list[dict[str, Any]]:
+def _apk_unpack_gaps(
+    statuses: Mapping[str, str], payload: Mapping[str, Any], identity: Mapping[str, Any]
+) -> list[dict[str, Any]]:
     if "apk-unpack" not in statuses:
         return []
     gaps = []
-    if statuses["apk-unpack"] != "success":
-        gaps.append(
-            _gap(
-                "apk-unpack",
-                "app_identity_unknown",
-                "aapt badging produced no output; package name, version, SDK levels and debuggable are fallbacks",
-                [],
-            )
-        )
+    # Per field: a field badging missed is no gap when the binary manifest states it.
+    missing = unresolved_fields(identity)
+    if missing:
+        affects = ["first-party attribution"] if "package_name" in missing else []
+        reason = "neither aapt badging nor the binary manifest gave: " + ", ".join(missing)
+        gaps.append(_gap("apk-unpack", "app_identity_unknown", reason, affects))
+    explained = any(source != BADGING for source in identity["field_sources"].values())
+    if statuses["apk-unpack"] != "success" and not explained:
+        # A partial or failed apk-unpack is explained by badging falling back; anything else is the catch-all.
+        code = "skill_partial" if statuses["apk-unpack"] == "partial" else "skill_failed"
+        gaps.append(_gap("apk-unpack", code, "the skill returned a partial result" if code == "skill_partial" else "the skill failed", []))
     verification = payload.get("signature_verification")
     if verification in {"unavailable", "failed"}:
         reason = "apksigner was not found" if verification == "unavailable" else "apksigner could not run"

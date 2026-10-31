@@ -436,6 +436,10 @@ A run can finish while some analyses did not run fully: jadx missing, failing or
 - `--require-complete` writes every output, then exits with code 5 when the run is incomplete. The strict container scan in CI uses it.
 - A `*_BIN` variable pointing at a file that does not exist gets a warning on stderr, and the tool is looked up on `PATH`; that is not a gap when the tool found there ran. `run_manifest.json`'s `tooling` names the binary each skill ran.
 
+### App identity
+
+Package name, version name and code, minSdk, targetSdk and debuggable are resolved once per run, field by field: aapt badging first; for a field badging did not give, the binary manifest as aapt or aapt2 xmltree printed it (apkanalyzer binds attributes by name and does not count); then the file name for the package; otherwise the field is unknown. aapt v1 badging fails on some `.xapk` bases whose icon lives in a density split (`android:requiredSplitTypes="base__density"`; 6 of the 27 corpus `.xapk` bases), where the binary manifest still states every field. Ownership, the analysis bundle, dataflow, the reports and `findings.json` all use the resolved identity, so code is attributed against the package the report shows, whatever the input file is called. A framework-default SDK level (no `uses-sdk`) and an unresolved or configuration-dependent reference are unknown, not values. `completeness.field_sources` records each field's source when any did not come from badging; fields still unknown (or a package from the file name) are an `app_identity_unknown` gap, and the reports print them as `unknown` or `(file name; package unknown)`. `findings.json` keeps its schema's placeholders for them (`0`, `"unknown"`, `false`).
+
 ## Exit Codes
 
 - 0: run completed (complete or not, unless `--require-complete`).

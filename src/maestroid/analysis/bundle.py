@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import cast
 
+from maestroid.analysis.app_identity import app_package as resolved_app_package
 from maestroid.analysis.code_index import CodeIndex, build_code_index
 from maestroid.analysis.manifest_graph import ManifestGraph, build_manifest_graph
 from maestroid.analysis.ownership import OwnershipContext, OwnershipIndex, build_ownership_index
@@ -22,10 +23,9 @@ class AnalysisBundle:
 
     @classmethod
     def from_context(cls, context: RunContext) -> "AnalysisBundle":
-        apk_payload = cast(dict[str, object] | None, context.payloads.get("apk-unpack"))
         decompile_payload = cast(DecompileAnalysisPayload, context.payloads["decompile-analysis"])
         manifest_payload = cast(ManifestAnalysisPayload, context.payloads.get("manifest-analysis", {}))
-        app_package = str(apk_payload.get("package_name", "")) if apk_payload else ""
+        app_package = resolved_app_package(context.payloads)
 
         code_index = build_code_index(decompile_payload)
         text_inventory = build_text_inventory(decompile_payload)

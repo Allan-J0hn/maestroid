@@ -1,0 +1,8 @@
+Binary APK
+Package name=com.example.identityref id=7f
+  type bool id=01 entryCount=1
+    resource 0x7f010000 bool/debuggable
+      () true
+  type string id=02 entryCount=1
+    resource 0x7f020000 string/version_name
+      () "2.12"
