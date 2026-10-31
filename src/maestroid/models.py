@@ -331,6 +331,8 @@ class RunContext:
     exploitability_policy_path: str = "rules/exploitability-policy-v1.json"
     # run_manifest "input" block: what the CLI was given and which APK is analyzed (see maestroid.input_resolution).
     input_summary: dict[str, Any] | None = None
+    # --keep-sources: the decompiled tree is copied to <output-dir>/decompiled/ (maestroid.kept_sources).
+    keep_sources: bool = False
     artifacts: dict[str, Artifact] = field(default_factory=dict)
     artifact_registry: dict[str, dict[str, Any]] = field(default_factory=dict)
     skill_runs: list[dict[str, Any]] = field(default_factory=list)

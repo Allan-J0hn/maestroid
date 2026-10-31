@@ -208,6 +208,7 @@ cp tools.env.example tools.env
   - `report.md`
   - `apk-overview.md`
   - `run_manifest.json`: run settings (`strict_tools`, `dataflow_enabled`, profiles), the `input` that was given (see Accepted Inputs), tool versions and commands, the evidence loop, and the SHA-256 of each file written above
+  - `decompiled/`, only with `--keep-sources`: the decompiled tree the run analyzed (see Keeping Decompiled Sources)
 
 Current runtime note:
 
@@ -399,11 +400,37 @@ The CLI takes an APK or an `.xapk` container (version 2: a `manifest.json` listi
 
 - **APK**: a root `AndroidManifest.xml`, or a root `classes*.dex`. It is analyzed as it is; its members are never extracted or read during classification, so APKs that hide members with anti-analysis tricks (encrypted flag, unknown compression method, odd or duplicate names) are analyzed as before.
 - **.xapk v2**: a root `manifest.json` and neither of the above. maestroid checks the container (exactly one `base` entry, only `config.*` splits, no dex in any split, no unlisted APK/dex/OBB member, no unsafe or duplicate names, size limits on the bytes actually read), extracts the base APK into the run workspace and analyzes it through the same pipeline. Splits are inventoried (id, kind: language, density, abi or other, size, SHA-256, native ABIs) and, when `apksigner` is available, checked for the base APK's signing certificate; a mismatch is a warning.
-- Anything else is rejected: exit code 3, a `run_manifest.json` with `terminal_state: failed`, `apk_sha256: null` and `failure_reason: input_rejected: ...`, and no findings. This covers files that are not zip archives (which used to crash the run), bundletool `.apks`, `.apkm`, feature splits, other `.xapk` versions and malformed containers. Exit code 1 remains a workflow failure, 2 a usage error.
+- Anything else is rejected: exit code 3, a `run_manifest.json` with `terminal_state: failed`, `apk_sha256: null` and `failure_reason: input_rejected: ...`, and no findings. This covers files that are not zip archives (which used to crash the run), bundletool `.apks`, `.apkm`, feature splits, other `.xapk` versions and malformed containers. See Exit Codes below.
 
 `run_manifest.json` records the input in an `input` block: `kind` (`apk` or `xapk`), `sha256` of the file given, and `analyzed_apk_sha256`; for an `.xapk` also the base and split inventory, the `apksigner` record and warnings. `apk_sha256` (in `run_manifest.json` and `findings.json`) is always the SHA-256 of the analyzed APK: for an `.xapk`, its base APK. Reports of an `.xapk` show both hashes on an Input line.
 
 Limitations: only the base APK is analyzed. Config splits' resources (translations, density variants, and resource overrides that could change manifest values on some devices) and native libraries are not.
+
+## Keeping Decompiled Sources
+
+By default the decompiled code is deleted with the run's temporary workspace, so the files findings point at no longer exist. `--keep-sources` keeps it:
+
+```bash
+maestroid /path/to/app.apk --output-dir ./out/app --keep-sources
+```
+
+- `<output-dir>/decompiled/` holds jadx's `sources/` (Java) and `resources/` (decoded manifest, `res/`, `assets/`, `META-INF/`) byte for byte as analyzed, plus jadx's rename map as `decompiled/jadx.jobf`. A finding's `location.file_path` is relative to `decompiled/`: `<output-dir>/decompiled/<file_path>` at `line_start` opens the cited code for code, rule-engine secret and dataflow findings. apk-obfuscan secret paths and manifest findings (which cite `AndroidManifest.xml` with aapt's line numbers) do not resolve there. `report.md` says where the sources are in its Executive Summary.
+- Only the decompiled tree and the map are copied, never the APK or an `.xapk`'s extracted base. The tree comes from an untrusted APK: only regular files and directories are copied; symlinks and other entries are skipped (counted, never followed or recreated), and files are created exclusively, so a name collision (for example two names differing only in case on a case-insensitive volume) fails the copy instead of overwriting a file.
+- `run_manifest.json` records `decompiled_sources`: `path` (relative to the output directory), `complete`, `files`, `bytes`, `skipped_non_regular` and `deobf_map`. Without the flag the key is absent and every artifact is unchanged. `workspace_ephemeral` stays `true`: the workspace itself is still deleted. The copy's duration is printed on stderr only.
+- The tree is what that run's jadx produced. jadx 1.5.6 output can vary between runs (see Determinism & Safety Guarantees), so a fresh decompilation may not match the kept tree's lines.
+- Disk use: trees are large (one corpus app produced 11.8M decompiled lines), and the workspace and the copy coexist until the run ends.
+- Never commit a kept tree: it is decompiled third-party code. Only `out/` and `out-*/` are git-ignored in this repository. When the output directory is inside a git working tree and `git check-ignore` does not report `<output-dir>/decompiled` as ignored, the CLI prints a warning (also when git is missing or fails, as ignore status unknown).
+- If `<output-dir>/decompiled` already exists (directory, file or symlink), `--keep-sources` refuses before any analysis with exit code 4 and writes nothing. Without the flag, an existing `decompiled/` only gets a warning on stderr: it is another run's tree and does not match the new report.
+- The copy goes to `decompiled.incomplete-<run_id>/` and is renamed to `decompiled/` when complete, so `decompiled/` only ever holds a complete tree. If the copy fails (disk full, permissions, a name collision), the run fails with exit code 1: no `findings.json`, `report.md` or `apk-overview.md`, a `run_manifest.json` with `terminal_state: failed`, `failure_reason: keep_sources_failed: ...` and `decompiled_sources: {path: "decompiled.incomplete-<run_id>", complete: false}`. The partial copy is left in place for you to remove. If writing that manifest fails too, stderr says so.
+- Residual race: the CLI checks that `decompiled/` does not exist just before the rename, but on Linux a rename replaces an empty directory created in between. Don't point two runs at one output directory.
+
+## Exit Codes
+
+- 0: run completed.
+- 1: workflow failure, or the `--keep-sources` copy failed.
+- 2: usage error (argparse).
+- 3: input rejected (see Accepted Inputs).
+- 4: `--keep-sources` refused because `<output-dir>/decompiled` already exists.
 
 ## Manifest Analysis
 

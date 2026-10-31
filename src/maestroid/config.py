@@ -20,4 +20,5 @@ class RunConfig:
     obfuscan_command: tuple[str, ...] | None = None
     allow_network: bool = False
     strict_tools: bool = False
+    keep_sources: bool = False
 

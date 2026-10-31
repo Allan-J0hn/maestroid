@@ -80,6 +80,7 @@ class ReportGeneratorSkill(Skill):
 
         overview = self._build_overview(apk_payload, attack_surface_payload, decompile_payload, OwnershipContext.from_payloads(context.payloads))
         overview["input_line"] = _input_line(getattr(context, "input_summary", None), apk_payload["package_name"])
+        overview["keep_sources"] = bool(getattr(context, "keep_sources", False))
         overview_md = self._build_overview_markdown(apk_payload, overview)
         report_md = self._build_markdown(findings_json, overview)
         payload: ReportGeneratorPayload = {
@@ -199,6 +200,7 @@ class ReportGeneratorSkill(Skill):
             f"- Package: {apk['package_name']}",
             f"- SHA-256: {apk['sha256']}",
             *([f"- Input: {overview['input_line']}"] if overview.get("input_line") else []),
+            *([f"- Decompiled sources: {KEPT_SOURCES_LINE}"] if overview.get("keep_sources") else []),
             f"- Total findings: {summary['total_findings']}",
             f"- Severity breakdown: {summary['by_severity']}",
             f"- Priority breakdown: {summary.get('by_priority', {'P1': 0, 'P2': 0, 'P3': 0})}",
@@ -412,6 +414,12 @@ def _allow_backup(apk_payload: dict[str, Any], attack_surface: dict[str, Any]) -
     return True if apk_payload.get("allow_backup") is None else bool(apk_payload["allow_backup"])
 
 
+# --keep-sources: where Location paths resolve. apk-obfuscan reports its own paths, and manifest findings cite aapt's
+# line numbers, which jadx's decoded resources/AndroidManifest.xml does not share.
+KEPT_SOURCES_LINE = (
+    "decompiled/ next to this report; Location paths of code, rule-engine secret and dataflow findings are relative "
+    "to it (apk-obfuscan secret and manifest locations are not)"
+)
 _SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
 
