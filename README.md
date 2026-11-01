@@ -390,8 +390,7 @@ Interpretation guidance:
 - Skill execution is contract-based and deterministic in this scaffold.
 - Same decompiled tree and same tools give the same artifacts, whatever Python's hash seed, apart from per-run metadata: `run_id`, timestamps, the temporary workspace path, and the artifact digests in `run_manifest.json` that depend on them.
 - jadx 1.5.6 itself varies between runs on some apps: two decompilations of one APK with identical flags can differ (on one corpus app, 20 of 8,478 files differed, and still 6 with `-j 1`; a constant is inlined in one run and kept in a local in the other). The CLI decompiles afresh on every run, so two runs of one APK can differ wherever jadx's output differs.
-- LLM stage is constrained: dedup/triage/confidence/remediation only.
-- No new findings can be created by LLM reasoning.
+- No LLM runs in the pipeline. The `llm-triage` stage only drops findings whose `finding_id` repeats (a deterministic step), and every finding in `findings.json` records `llm_assist.used: false` with no operations.
 - Pipeline ends in review-required state before disclosure.
 
 ## Accepted Inputs

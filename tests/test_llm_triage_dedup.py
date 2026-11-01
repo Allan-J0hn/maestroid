@@ -23,9 +23,14 @@ def test_distinct_manifest_findings_survive_deduplication() -> None:
     ]
     context = SimpleNamespace(payloads={"risk-scorer": {"findings": findings}})
 
-    triaged = LLMTriageSkill().run(context).structured_payload["findings"]
+    result = LLMTriageSkill().run(context)
+    triaged = result.structured_payload["findings"]
 
     assert [item["location"]["class_name"] for item in triaged] == [
         "com.example.SplashActivity",
         "com.vendor.sdk.HelperActivity",
     ]
+    # No LLM runs in this stage, and the findings say so.
+    assert [item["llm_assist"] for item in triaged] == [{"used": False, "operations": [], "notes": ""}] * 2
+    assert triaged[0]["llm_assist"] is not triaged[1]["llm_assist"]
+    assert result.meta["command_signature"] == "dedup-finding-id-v1"

@@ -614,6 +614,7 @@ def test_risk_scorer_output_rejects_detector_findings_without_exploitability() -
 
 
 def test_llm_triage_output_requires_triaged_findings() -> None:
+    # The shape a real LLM stage would emit stays valid.
     validate_skill_output(
         "llm-triage",
         {
@@ -622,11 +623,41 @@ def test_llm_triage_output_requires_triaged_findings() -> None:
     )
 
 
-def test_llm_triage_output_rejects_scored_findings_without_triage_metadata() -> None:
-    with pytest.raises(ContractValidationError, match="llm_assist"):
-        validate_skill_output(
-            "llm-triage",
-            {
-                "findings": [_scored_finding()],
-            },
-        )
+def test_llm_triage_output_accepts_findings_without_llm_use() -> None:
+    # What the stage emits today: no LLM ran, so used is False and no operations are listed.
+    finding = _scored_finding()
+    assert finding["llm_assist"] == {"used": False, "operations": [], "notes": ""}
+    validate_skill_output("llm-triage", {"findings": [finding]})
+
+
+def test_llm_triage_output_rejects_operations_without_llm_use() -> None:
+    finding = _triaged_finding()
+    finding["llm_assist"]["used"] = False
+    with pytest.raises(ContractValidationError, match="operations must be empty when llm_assist.used is False"):
+        validate_skill_output("llm-triage", {"findings": [finding]})
+
+
+def test_llm_triage_output_rejects_llm_use_without_operations() -> None:
+    finding = _triaged_finding()
+    finding["llm_assist"]["operations"] = []
+    with pytest.raises(ContractValidationError, match="operations must not be empty"):
+        validate_skill_output("llm-triage", {"findings": [finding]})
+
+
+def test_llm_triage_output_rejects_llm_use_without_notes() -> None:
+    finding = _triaged_finding()
+    finding["llm_assist"]["notes"] = " "
+    with pytest.raises(ContractValidationError, match="notes must not be empty"):
+        validate_skill_output("llm-triage", {"findings": [finding]})
+
+
+def test_llm_triage_output_rejects_unsupported_llm_operations() -> None:
+    finding = _triaged_finding()
+    finding["llm_assist"]["operations"] = ["triage", "finding_creation"]
+    with pytest.raises(ContractValidationError, match="unsupported values"):
+        validate_skill_output("llm-triage", {"findings": [finding]})
+
+
+def test_llm_triage_output_rejects_findings_without_exploitability() -> None:
+    with pytest.raises(ContractValidationError, match="exploitability"):
+        validate_skill_output("llm-triage", {"findings": [_base_detector_finding()]})
