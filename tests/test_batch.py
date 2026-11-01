@@ -73,9 +73,13 @@ if mode in {"rejected", "failed", "blocked"}:
     write("run_manifest.json", manifest)
     sys.exit(3 if mode == "rejected" else 1)
 findings = []
-for index, (tier, severity, rule, path, line) in enumerate(directive.get("findings", [])):
+for index, item in enumerate(directive.get("findings", [])):
+    tier, severity, rule, path, line = item[:5]
+    exploitability = {"tier": tier, "rationale": ""}
+    if len(item) < 6 or item[5] != "absent":
+        exploitability["score"] = item[5] if len(item) > 5 else 1.0
     findings.append({"finding_id": f"f-{index}", "title": f"Title {rule}", "severity": severity,
-                     "exploitability": {"tier": tier, "score": 1.0, "rationale": ""}, "detector": {"rule_id": rule},
+                     "exploitability": exploitability, "detector": {"rule_id": rule},
                      "location": {"file_path": path, "line_start": line, "class_name": "x", "method_name": "y"},
                      "provenance": {"artifact_id": directive.get("artifact", "artifact:rule-engine:raw")}})
 apk_block = {"package_name": directive.get("package", "com.example"), "version_name": "1.0", "version_code": "7"}
@@ -259,10 +263,43 @@ def test_rows_come_from_the_manifest_and_findings(tmp_path: Path, stub: Path) ->
         ("partial", "MST-NET-001"): "AndroidManifest.xml:1",
         ("obfuscan", "OBS-SECRET-KEY"): "sources/a/K.java:2",  # apk-obfuscan paths are its own
     }
+    # Equal scores: severity, then app and rule.
     assert [(item["priority"], item["app"], item["rule_id"]) for item in summary["findings"]] == [
-        ("P1", "good", "MST-DATAFLOW-001"), ("P2", "good", "MST-LOG-001"), ("P2", "good", "MST-NET-001"),
-        ("P2", "obfuscan", "OBS-SECRET-KEY"), ("P2", "partial", "MST-NET-001"), ("P3", "good", "MST-RANDOM-001"),
+        ("P1", "good", "MST-DATAFLOW-001"), ("P2", "good", "MST-LOG-001"), ("P2", "obfuscan", "OBS-SECRET-KEY"),
+        ("P2", "good", "MST-NET-001"), ("P2", "partial", "MST-NET-001"), ("P3", "good", "MST-RANDOM-001"),
     ]
+
+
+def test_findings_are_ordered_by_tier_then_score_then_severity_across_apps(tmp_path: Path, stub: Path) -> None:
+    folder = tmp_path / "in"
+    _apk(folder, "aaa.apk", findings=[["P2", "critical", "R-LOW", "sources/A.java", 1, 3.5],
+                                      ["P2", "info", "R-TIE", "sources/A.java", 2, 6.0],
+                                      ["P1", "low", "R-P1", "sources/A.java", 3, 2.0],
+                                      ["P2", "high", "R-NONE", "sources/A.java", 4, "absent"],
+                                      ["P2", "high", "R-NAN", "sources/A.java", 5, float("nan")]])
+    _apk(folder, "zzz.apk", findings=[["P2", "low", "R-HIGH", "sources/Z.java", 1, 9.25],
+                                      ["P2", "medium", "R-TIE", "sources/Z.java", 2, 6.0],
+                                      ["P3", "critical", "R-P3", "sources/Z.java", 3, 9.9]])
+    out = tmp_path / "out"
+    assert batch.main([str(folder), "--output-dir", str(out)]) == 0
+    summary = _load(out / "summary.json")
+    expected = [
+        ("P1", 2.0, "aaa", "R-P1"),
+        ("P2", 9.25, "zzz", "R-HIGH"),  # the higher score wins over the alphabetically first app
+        ("P2", 6.0, "zzz", "R-TIE"),    # equal scores: medium before info
+        ("P2", 6.0, "aaa", "R-TIE"),
+        ("P2", 3.5, "aaa", "R-LOW"),
+        ("P2", None, "aaa", "R-NAN"),   # no usable score: last in its tier
+        ("P2", None, "aaa", "R-NONE"),
+        ("P3", 9.9, "zzz", "R-P3"),     # a tier is never crossed
+    ]
+    assert [(item["priority"], item["score"], item["app"], item["rule_id"]) for item in summary["findings"]] == expected
+    rows = list(csv.DictReader(io.StringIO((out / "findings.csv").read_text())))
+    assert [(row["priority"], row["score"], row["app"], row["rule_id"]) for row in rows] == [
+        (tier, "" if score is None else str(score), app, rule) for tier, score, app, rule in expected]
+    table = [line for line in (out / "summary.md").read_text().splitlines() if re.match(r"\| P\d \|", line)]
+    assert [line.split(" | ")[1] for line in table] == ["2.0", "9.25", "6.0", "6.0", "3.5", "–", "–", "9.9"]
+    assert [line.split(" | ")[4] for line in table] == [rule for *_, rule in expected]
 
 
 def test_without_kept_sources_locations_are_the_findings_paths(tmp_path: Path, stub: Path) -> None:
@@ -580,7 +617,7 @@ def test_a_stop_signal_stops_the_running_app_and_resume_finishes_it(tmp_path: Pa
 def test_summary_is_byte_identical_under_any_hash_seed(tmp_path: Path, stub: Path) -> None:
     folder = tmp_path / "in"
     for index in range(6):
-        findings = [[tier, severity, f"MST-{rule}-00{index % 3}", f"sources/p{index}/C{n}.java", n + 1]
+        findings = [[tier, severity, f"MST-{rule}-00{index % 3}", f"sources/p{index}/C{n}.java", n + 1, 5.0 + (index * n % 3) / 4]
                     for n, (tier, severity, rule) in enumerate([("P2", "high", "B"), ("P1", "low", "A"), ("P2", "high", "A"), ("P3", "info", "C")])]
         _apk(folder, f"app{index}.apk", "incomplete" if index % 2 else "complete", findings=findings)
     _apk(folder, "dead.apk", "killed")
@@ -609,7 +646,7 @@ def test_summary_md_shows_the_first_50_findings(tmp_path: Path, stub: Path) -> N
     out = tmp_path / "out"
     assert batch.main([str(tmp_path / "in"), "--output-dir", str(out)]) == 0
     markdown = (out / "summary.md").read_text()
-    assert "The first 50 of 60 findings" in markdown
+    assert "The first 50 of 60 findings, by priority, then exploitability score and severity" in markdown
     assert "MST-R-049" in markdown and "MST-R-050" not in markdown
     assert len(list(csv.DictReader(io.StringIO((out / "findings.csv").read_text())))) == 60
     assert len(_load(out / "summary.json")["findings"]) == 60
@@ -721,6 +758,10 @@ def test_live_batch_of_the_test_app_apk_and_xapk(scan_tools: dict[str, str], tmp
     for item in kept:
         assert (out / item["location"].rsplit(":", 1)[0]).is_file(), item
     assert all(item["location"].startswith("AndroidManifest.xml:") for item in summary["findings"] if not item["in_kept_sources"])
+    # Within a tier, the real exploitability scores never increase.
+    for before, after in zip(summary["findings"], summary["findings"][1:]):
+        if before["priority"] == after["priority"]:
+            assert before["score"] >= after["score"], (before, after)
     assert "All 2 apps ran completely." in (out / "summary.md").read_text()
     assert re.search(r"\[1/2\] maestroid-testapp \(maestroid-testapp\.apk\): complete, exit 0, \d+ findings, \d+\.\ds", completed.stderr)
 

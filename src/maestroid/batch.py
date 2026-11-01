@@ -29,6 +29,7 @@ import fcntl
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -438,6 +439,7 @@ def _finding_row(finding: dict[str, Any], dir_name: str, sources_kept: bool) -> 
     return {
         "app": dir_name,
         "priority": _str_or_none(exploitability.get("tier")) or "unknown",
+        "score": _score(exploitability.get("score")),
         "severity": _str_or_none(finding.get("severity")) or "unknown",
         "rule_id": _str_or_none(_dict(finding.get("detector")).get("rule_id")) or "unknown",
         "title": _str_or_none(finding.get("title")) or "",
@@ -464,11 +466,23 @@ _STATUS_RANK = {name: rank for rank, name in enumerate(STATUSES)}
 
 
 def _finding_order(item: dict[str, Any]) -> tuple:
-    # Priority, then app, then rule (the documented order); the rest only breaks ties deterministically.
+    # Priority tier, then exploitability score (highest first; none last), then severity, so the top of the list is
+    # the riskiest findings of all apps, not the alphabetically first app's. App, rule, location and finding_id only
+    # break ties deterministically.
+    score = item["score"]
     return (
-        _PRIORITY_RANK.get(item["priority"], len(PRIORITIES)), item["priority"], item["app"], item["rule_id"],
-        _SEVERITY_RANK.get(item["severity"], len(SEVERITIES)), item["severity"], item["location"], item["finding_id"], item["title"],
+        _PRIORITY_RANK.get(item["priority"], len(PRIORITIES)), item["priority"],
+        (0, -score) if score is not None else (1, 0.0),
+        _SEVERITY_RANK.get(item["severity"], len(SEVERITIES)), item["severity"],
+        item["app"], item["rule_id"], item["location"], item["finding_id"], item["title"],
     )
+
+
+def _score(value: Any) -> float | None:
+    # A number from findings.json; NaN or infinity (which json accepts) would make the order undefined.
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+        return float(value)
+    return None
 
 
 def build_summary(rows: list[dict[str, Any]], finding_rows: list[dict[str, Any]], options: list[str],
@@ -507,7 +521,7 @@ def render_json(summary: dict[str, Any]) -> str:
     return json.dumps(summary, indent=2, sort_keys=True) + "\n"
 
 
-CSV_COLUMNS = ("priority", "severity", "app", "rule_id", "title", "location", "finding_id", "input")
+CSV_COLUMNS = ("priority", "score", "severity", "app", "rule_id", "title", "location", "finding_id", "input")
 
 
 def render_csv(summary: dict[str, Any]) -> str:
@@ -572,12 +586,12 @@ def render_markdown(summary: dict[str, Any]) -> str:
             lines.append(f"- {_md(row['dir'])}: {_failure_text(row)}")
     shown = findings[:SUMMARY_TOP_FINDINGS]
     lines += ["", "## Top findings", "",
-              f"The first {len(shown)} of {len(findings)} findings, by priority, app and rule; "
+              f"The first {len(shown)} of {len(findings)} findings, by priority, then exploitability score and severity; "
               f"all of them are in {SUMMARY_JSON} and {FINDINGS_CSV}.", ""]
     if shown:
-        lines += ["| Priority | Severity | App | Rule | Title | Location |", "|---|---|---|---|---|---|"]
+        lines += ["| Priority | Score | Severity | App | Rule | Title | Location |", "|---|---|---|---|---|---|---|"]
         for item in shown:
-            cells = [_md(item["priority"]), _md(item["severity"]), _md(item["app"]), _md(item["rule_id"]), _md(item["title"]), _md(item["location"])]
+            cells = [_md(item["priority"]), _cell(item["score"]), _md(item["severity"]), _md(item["app"]), _md(item["rule_id"]), _md(item["title"]), _md(item["location"])]
             lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
