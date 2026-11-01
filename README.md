@@ -311,6 +311,12 @@ Near-term priorities are:
     --exploitability-policy rules/exploitability-policy-finance-v1.json
   ```
 
+6. Several apps at once, with one summary (see Batch Scanning):
+
+  ```bash
+  maestroid-batch /path/to/apks/ --output-dir ./out-batch --enable-dataflow
+  ```
+
 Run core test suite:
 
 ```bash
@@ -439,6 +445,35 @@ A run can finish while some analyses did not run fully: jadx missing, failing or
 
 Package name, version name and code, minSdk, targetSdk and debuggable are resolved once per run, field by field: aapt badging first; for a field badging did not give, the binary manifest as aapt or aapt2 xmltree printed it (apkanalyzer binds attributes by name and does not count); then the file name for the package; otherwise the field is unknown. aapt v1 badging fails on some `.xapk` bases whose icon lives in a density split (`android:requiredSplitTypes="base__density"`; 6 of the 27 corpus `.xapk` bases), where the binary manifest still states every field. Ownership, the analysis bundle, dataflow, the reports and `findings.json` all use the resolved identity, so code is attributed against the package the report shows, whatever the input file is called. A framework-default SDK level (no `uses-sdk`) and an unresolved or configuration-dependent reference are unknown, not values. `completeness.field_sources` records each field's source when any did not come from badging; fields still unknown (or a package from the file name) are an `app_identity_unknown` gap, and the reports print them as `unknown` or `(file name; package unknown)`. `findings.json` keeps its schema's placeholders for them (`0`, `"unknown"`, `false`).
 
+## Batch Scanning
+
+`maestroid-batch` runs maestroid on several apps and writes one summary, so a first pass over a set of apps shows which ran fully, what each found and where to look first without opening every report:
+
+```bash
+maestroid-batch ~/apks/ extra/app.xapk --output-dir ./out-batch --enable-dataflow --keep-sources
+```
+
+Equivalent module entrypoint: `python -m maestroid.batch ...` (run `make reinstall` once to get the `maestroid-batch` script).
+
+- Inputs: files and folders. A folder is scanned without recursion for regular `*.apk` and `*.xapk` files (suffix in any case); symlinks, subfolders, other non-regular entries and other files are skipped and counted in the summary. A file given explicitly is taken as given, whatever its name. Inputs are processed one at a time in sorted order of their absolute paths. A missing input, an explicit argument that is neither a regular file nor a folder, or a path option (`--rule-pack`, `--exploitability-policy`, `--workflow`, `--schema`) that resolves nowhere is a usage error (exit 2) before anything runs.
+- Each app runs `python -m maestroid.cli` in its own subprocess with an argument list (no shell), so a crash, an out-of-memory kill or a jadx timeout ends only that app, and every app gets a fresh process and jadx run. There are no parallel jobs (jadx can use most of system memory) and no per-app timeout beyond `MAESTROID_JADX_TIMEOUT_SECONDS`; set `JADX_OPTS="-Xmx8g"` to cap jadx. The environment, including the `*_BIN` variables, is passed on.
+- Single-app options pass through to every run: `--enable-dataflow`, `--strict-tools`, `--keep-sources`, `--require-complete`, `--enable-obfuscan-secrets`, `--allow-network`, `--rule-pack`, `--rule-family`, `--exploitability-policy`, `--profile`, `--dataflow-source-sink-profile`, `--workflow`, `--schema`. They are passed as `--flag=value`, with path options resolved to absolute paths the way the CLI resolves them (as given, else against the checkout). `--obfuscan-command` is not supported (it takes any number of tokens). The batch owns `--output-dir`, which is required.
+- Layout of `<batch-out>/`:
+  - `<app>/`: that app's normal outputs (`findings.json`, `report.md`, `apk-overview.md`, `run_manifest.json`, `decompiled/` with `--keep-sources`), plus `cli-output.log` (the single-app CLI's stdout and stderr) and `batch-run.json` (its exit code and the single-app options it ran with).
+  - `summary.md`: how many apps need attention, first; an apps table with a status column (`NO MANIFEST`, `FAILED`, `REJECTED`, `UNREADABLE`, `INCOMPLETE`, `complete`; problems sorted first); failure reasons; the top 50 findings.
+  - `summary.json`: every app row, every finding, the options, the skipped-entry counts, and the mapping from each input (`input`, `input_path`) to its directory (`dir`).
+  - `findings.csv`: every finding (priority, severity, app, rule_id, title, location, finding_id, input).
+  - `batch.log`: what each invocation did and each app's wall time (also on stderr).
+  - `.batch.lock`: held by the running batch and the app run it started; a second invocation into the same directory exits 2 while it is held, also while an app run orphaned by a killed batch still writes.
+- `<app>` comes from the input file name without `.apk`/`.xapk`, made safe because APK file names are untrusted: only `A-Z a-z 0-9 . _ -` (anything else becomes `_`), no leading dot or dash, no `..`, at most 100 characters, `app` when nothing is left. Names that collide (case-insensitively, so they also hold on case-insensitive volumes) or equal a batch file get `-2`, `-3`, ... in input order. `summary.json` records the mapping.
+- The summary is built only from each app's `run_manifest.json`, its `findings.json` (only when it matches the digest the manifest records) and the CLI's exit code, never from `report.md` or stderr. Per app: input, directory, package, version, exit code (negative: killed by that signal), `terminal_state`, `complete`, gap codes (`<skill>:<code>`), total findings, counts by priority and severity, and whether sources were kept. An app without a readable `run_manifest.json` (killed, crashed) gets a `NO MANIFEST` row, never no row.
+- Findings are sorted by priority, then app, then rule. A location is `<app>/decompiled/<file_path>:<line>` when the sources were kept and the finding cites jadx's tree (code, rule-engine secret and dataflow findings under `sources/` or `resources/`), and `<file_path>:<line>` otherwise (manifest findings with aapt's line numbers, apk-obfuscan paths, runs without `--keep-sources`).
+- Untrusted text is escaped in `summary.md` (control and bidi characters as `\x..`/`\u....`, Markdown punctuation), and CSV cells starting with `=`, `+`, `-` or `@` get a leading `'`; `summary.json` keeps the exact values.
+- Determinism: the same per-app outputs give byte-identical `summary.json`, `summary.md` and `findings.csv` under any `PYTHONHASHSEED`; they hold no timestamps or durations.
+- Resume: running the same command again into the same batch directory skips each app whose directory has a `run_manifest.json` recording the same input file (by SHA-256), and regenerates the summary from the outputs present for this invocation's inputs. A directory the batch created (it holds `cli-output.log`) without a readable `run_manifest.json` (an interrupted, killed or crashed run) is renamed to `<app>~interrupted-<n>` (lowest free `n`) and the app runs again, so `--keep-sources` never hits the exit-4 refusal; an app that crashes the same way every time reruns on every resume. A directory holding another file's run (another file with the same name, or the input changed since), a directory the batch did not create, and anything that is not a directory are left alone, and the input gets the next free name. Nothing is deleted; remove `~interrupted-*` directories yourself. Failed, rejected and incomplete runs have a manifest and are not rerun: move the app's directory out of the batch directory to retry one. Skipped apps keep the options they ran with: `summary.json` records each app's `options` (from `batch-run.json`), `dataflow_enabled` and `strict_tools`, and stderr and `summary.md` warn about apps that ran with other options than this invocation's.
+- Ctrl-C, SIGTERM or SIGHUP stops the running app (SIGINT to its process group, also when the batch itself was started with SIGINT ignored, so jadx stops and its temporary workspace is removed; SIGKILL after 60 s; further signals meanwhile are ignored) and exits with 130. Summary files from an earlier invocation are left in place, possibly some of them already replaced; trust none after exit 130 and rerun to resume. A batch started with SIGHUP ignored (`nohup`) keeps running when the terminal closes, and so do its app runs.
+- With `--keep-sources`, the batch prints the CLI's git-ignore warning once, for the first app's `decompiled/`; each app's CLI prints its own in `cli-output.log`.
+
 ## Exit Codes
 
 - 0: run completed (complete or not, unless `--require-complete`).
@@ -447,6 +482,14 @@ Package name, version name and code, minSdk, targetSdk and debuggable are resolv
 - 3: input rejected (see Accepted Inputs).
 - 4: `--keep-sources` refused because `<output-dir>/decompiled` already exists.
 - 5: `--require-complete` and the run is incomplete; every output was written.
+
+`maestroid-batch`:
+
+- 0: every app ran, complete or not (unless `--require-complete`).
+- 2: usage error, no inputs found, or the batch directory is in use (another invocation or one of its app runs holds `.batch.lock`).
+- 6: at least one app failed, was rejected or left no readable `run_manifest.json`, or its `findings.json` does not match the manifest.
+- 7: `--require-complete`, every app ran, and at least one is incomplete.
+- 130: interrupted (Ctrl-C, SIGTERM or SIGHUP); rerun to resume.
 
 ## Manifest Analysis
 

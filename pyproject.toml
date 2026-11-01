@@ -15,6 +15,7 @@ dependencies = [
 
 [project.scripts]
 maestroid = "maestroid.cli:main"
+maestroid-batch = "maestroid.batch:main"
 
 [project.optional-dependencies]
 dev = [
