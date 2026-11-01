@@ -58,6 +58,7 @@ class OwaspMapping(TypedDict):
 
 
 class LLMAssist(TypedDict):
+    # used is True only when an LLM really ran; with False, operations is empty.
     used: bool
     operations: list[str]
     notes: str

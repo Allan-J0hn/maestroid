@@ -849,17 +849,22 @@ def _validate_finding(value: Any, finding_level: str, path: str) -> None:
     _require_string_list(exploitability, "factors", f"{path}.exploitability")
 
     if finding_level == "triaged":
+        # used is false unless an LLM really ran; then it lists no operations.
         if not llm_used:
-            raise ContractValidationError(f"finding {path}.llm_assist.used must be True at triaged level")
-        if not llm_operations:
-            raise ContractValidationError(f"finding {path}.llm_assist.operations must not be empty at triaged level")
-        if not llm_notes.strip():
-            raise ContractValidationError(f"finding {path}.llm_assist.notes must not be empty at triaged level")
-        invalid_operations = [item for item in llm_operations if item not in ALLOWED_LLM_OPERATIONS]
-        if invalid_operations:
-            raise ContractValidationError(
-                f"finding {path}.llm_assist.operations contains unsupported values: {invalid_operations}"
-            )
+            if llm_operations:
+                raise ContractValidationError(
+                    f"finding {path}.llm_assist.operations must be empty when llm_assist.used is False"
+                )
+        else:
+            if not llm_operations:
+                raise ContractValidationError(f"finding {path}.llm_assist.operations must not be empty at triaged level")
+            if not llm_notes.strip():
+                raise ContractValidationError(f"finding {path}.llm_assist.notes must not be empty at triaged level")
+            invalid_operations = [item for item in llm_operations if item not in ALLOWED_LLM_OPERATIONS]
+            if invalid_operations:
+                raise ContractValidationError(
+                    f"finding {path}.llm_assist.operations contains unsupported values: {invalid_operations}"
+                )
 
 
 def _require_dict(container: dict[str, Any], key: str, path: str) -> dict[str, Any]:
