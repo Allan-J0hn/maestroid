@@ -74,11 +74,11 @@ Ideal implementation:
 - decompilation indexing produces stable class, file, method, and source-root mappings despite package oddities and decompiler noise
 - extraction stages emit explicit confidence and limitation statements when adapters are partial
 
-Status: manifest extraction hardened (resource-ID binding, aapt/aapt2 dialects, resource resolution, PackageManager semantics, real-tool fixtures), `.xapk` v2 base analysis, app identity resolved from badging or the binary manifest, jadx outcomes and limitations reported.
+Status: manifest extraction hardened (resource-ID binding, aapt/aapt2 dialects, resource resolution, PackageManager semantics, deep links merged per intent filter as Android matches them, real-tool fixtures), `.xapk` v2 base analysis, app identity resolved from badging or the binary manifest, jadx outcomes and limitations reported.
 
 Remaining milestones:
 - a tolerant native binary-XML parser for manifests crafted to make aapt and aapt2 fail
-- merge deep-link `<data>` elements per intent filter; evaluate the network security config
+- evaluate the network security config
 - validate decompile index quality on obfuscated and mixed-language fixtures
 - benchmark source-to-class and manifest-to-component mappings with positive and negative fixtures
 - analyze config-split resources and native libraries of `.xapk` inputs (only the base APK is analyzed today)

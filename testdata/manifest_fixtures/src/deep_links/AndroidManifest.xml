@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Ground-truth manifest: Android merges every <data> element of one intent-filter into one filter
+(IntentFilter.matchData), and never merges across filters.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.links">
+
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+
+    <application>
+        <!-- Sibling elements: 2 schemes x 2 hosts x 2 paths; the repeated host counts once. -->
+        <activity android:name=".SiblingActivity" android:exported="true">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="www.example.com" />
+                <data android:host="*.cdn.example.com" />
+                <data android:host="www.example.com" />
+                <data android:path="/home" />
+                <data android:pathPrefix="/item/" />
+            </intent-filter>
+        </activity>
+
+        <!-- A port pairs with the host on its own element; a port without a host is dropped. -->
+        <activity android:name=".PortActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="api.example.com" android:port="8443" />
+                <data android:host="plain.example.com" />
+                <data android:port="9000" />
+            </intent-filter>
+        </activity>
+
+        <!-- No host: port and paths are ignored, the scheme matches any authority. -->
+        <activity android:name=".NoHostActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="exampleapp" />
+                <data android:path="/ignored" />
+                <data android:port="1234" />
+            </intent-filter>
+        </activity>
+
+        <!-- Several path attributes on one element each add a path; suffix and advanced pattern included. -->
+        <activity android:name=".PathKindsActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="docs.example.com"
+                    android:pathSuffix=".pdf"
+                    android:pathAdvancedPattern="/doc/[0-9]+" />
+                <data android:pathPattern="/files/.*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Scheme-specific parts: without a host only the ssp forms match; with one, both forms do. -->
+        <activity android:name=".SspActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" android:ssp="5551234" />
+                <data android:sspPrefix="+1" />
+                <data android:sspSuffix="#" />
+                <data android:sspPattern=".*00" />
+                <data android:sspAdvancedPattern="[0-9]+" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" android:ssp="0,0" />
+                <data android:host="maps.example.com" />
+            </intent-filter>
+        </activity>
+
+        <!-- The filter also requires a MIME type: the rows record the types. -->
+        <activity android:name=".MimeActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:mimeType="image/*" />
+                <data android:mimeType="video/mp4" />
+            </intent-filter>
+        </activity>
+
+        <!-- No scheme: every other URI attribute is ignored and no link matches. -->
+        <activity android:name=".SchemelessActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:host="schemeless.example.com" android:path="/never" />
+            </intent-filter>
+        </activity>
+
+        <!-- Two filters on one component never combine; the non-browsable one adds no rows. -->
+        <activity android:name=".TwoFiltersActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="one.example.com" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="twoapp" android:host="two" android:path="/open" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="https" android:host="internal.example.com" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

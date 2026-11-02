@@ -15,6 +15,9 @@ mirrored from the framework parser (PackageParser / ParsingPackageUtils):
   still apply the old default). Providers default to exported only when
   targetSdkVersion <= 16.
 - Missing uses-sdk means minSdkVersion 1 and targetSdkVersion = minSdkVersion.
+- The <data> elements of one intent filter form one filter (IntentFilter.matchData):
+  deep links are every scheme x scheme-specific part, and every scheme x
+  authority x path, of a browsable filter.
 
 Values that depend on resource references are resolved statically. When a
 boolean can differ across device configurations, or cannot be resolved at all,
@@ -23,8 +26,10 @@ reason says why.
 """
 from __future__ import annotations
 
+import heapq
+import itertools
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Callable, Iterator
 
 from maestroid.android.framework_attrs import PROTECTION_LEVEL_VALUES
 from maestroid.android.res_value import (
@@ -250,7 +255,7 @@ def build_manifest_payload(
     exported_components: list[dict] = []
     component_details: list[dict] = []
     intent_filters: list[dict] = []
-    deep_links: list[dict] = []
+    link_filters: list[DeepLinkFilter] = []
     provider_authorities: list[str] = []
     file_provider: dict | None = None
     exported_warnings: list[str] = []
@@ -337,7 +342,8 @@ def build_manifest_payload(
 
         filters, links = _extract_intent_filters(reader, name, element)
         intent_filters.extend(filters)
-        deep_links.extend(links)
+        link_filters.extend(links)
+    deep_links = _expand_deep_links(link_filters, reader.warnings)
 
     cleartext_fact = reader.boolean(application, "usesCleartextTraffic", "application")
     if cleartext_fact.config_dependent:
@@ -351,16 +357,7 @@ def build_manifest_payload(
         "exported_components": sorted(exported_components, key=lambda item: (item["component_type"], item["name"])),
         "component_details": sorted(component_details, key=lambda item: (item["component_type"], item["class_name"])),
         "intent_filters": sorted(intent_filters, key=lambda item: (item["component"], item["index"])),
-        "deep_links": sorted(
-            deep_links,
-            key=lambda item: (
-                item.get("component", ""),
-                str(item.get("scheme", "")),
-                str(item.get("host", "")),
-                str(item.get("path_kind", "")),
-                str(item.get("path_value", "")),
-            ),
-        ),
+        "deep_links": sorted(deep_links, key=_deep_link_sort_key),
         "custom_permissions": _extract_custom_permissions(reader, manifest),
         "provider_authorities": sorted(set(provider_authorities)),
         "file_provider": file_provider,
@@ -504,9 +501,11 @@ def _provider_permission_source(
     return None
 
 
-def _extract_intent_filters(reader: ManifestReader, component_name: str, element: XmlElement) -> tuple[list[dict], list[dict]]:
+def _extract_intent_filters(
+    reader: ManifestReader, component_name: str, element: XmlElement
+) -> tuple[list[dict], list[DeepLinkFilter]]:
     filters: list[dict] = []
-    deep_links: list[dict] = []
+    link_filters: list[DeepLinkFilter] = []
     for index, filter_element in enumerate(element.children_of("intent-filter")):
         context = f"{component_name} intent-filter[{index}]"
         actions = sorted(
@@ -515,16 +514,8 @@ def _extract_intent_filters(reader: ManifestReader, component_name: str, element
         categories = sorted(
             {value for value in (reader.string(item, "name", context) for item in filter_element.children_of("category")) if value}
         )
-        data_entries = [
-            {
-                "scheme": reader.string(item, "scheme", context),
-                "host": reader.string(item, "host", context),
-                "port": reader.string(item, "port", context),
-                "path": reader.string(item, "path", context),
-                "path_prefix": reader.string(item, "pathPrefix", context),
-                "path_pattern": reader.string(item, "pathPattern", context),
-                "mime_type": reader.string(item, "mimeType", context),
-            }
+        data_elements = [
+            {name: reader.string(item, name, context) for name in _DATA_ATTRIBUTES}
             for item in filter_element.children_of("data")
         ]
         auto_verify = _possibly_true(reader.boolean(filter_element, "autoVerify", context), default=False)
@@ -534,48 +525,207 @@ def _extract_intent_filters(reader: ManifestReader, component_name: str, element
                 "index": index,
                 "actions": actions,
                 "categories": categories,
-                "data": data_entries,
+                "data": [
+                    {
+                        "scheme": data["scheme"],
+                        "host": data["host"],
+                        "port": data["port"],
+                        "path": data["path"],
+                        "path_prefix": data["pathPrefix"],
+                        "path_pattern": data["pathPattern"],
+                        "mime_type": data["mimeType"],
+                    }
+                    for data in data_elements
+                ],
                 "auto_verify": auto_verify,
             }
         )
         if "android.intent.action.VIEW" not in actions or "android.intent.category.BROWSABLE" not in categories:
             continue
-        for data in data_entries:
-            path_value = data["path"] or data["path_prefix"] or data["path_pattern"]
-            deep_links.append(
-                {
-                    "component": component_name,
-                    "scheme": data["scheme"],
-                    "host": data["host"],
-                    "port": data["port"],
-                    "path": data["path"],
-                    "path_prefix": data["path_prefix"],
-                    "path_pattern": data["path_pattern"],
-                    "path_kind": _path_kind(data),
-                    "path_value": path_value,
-                    "auto_verify": auto_verify,
-                    "uri_pattern": _build_uri_pattern(data, path_value),
-                }
+        link_filter = _deep_link_filter(component_name, index, auto_verify, data_elements)
+        if link_filter is not None:
+            link_filters.append(link_filter)
+    return filters, link_filters
+
+
+# Every <data> attribute the framework reads (ParsedIntentInfoUtils.parseData), in its order.
+_PATH_KINDS = ("path", "pathPrefix", "pathPattern", "pathAdvancedPattern", "pathSuffix")
+_SSP_KINDS = ("ssp", "sspPrefix", "sspPattern", "sspAdvancedPattern", "sspSuffix")
+_DATA_ATTRIBUTES = ("mimeType", "scheme", *_SSP_KINDS, "host", "port", *_PATH_KINDS)
+# Keys of the legacy per-kind path columns; pathAdvancedPattern and pathSuffix appear only in path_kind.
+_PATH_COLUMNS = {"path": "path", "pathPrefix": "path_prefix", "pathPattern": "path_pattern"}
+
+# APKs are untrusted: a filter with many schemes, hosts and paths multiplies out. Rows beyond these caps are
+# dropped after the sorted prefix and a warning says so.
+DEEP_LINKS_PER_FILTER = 1_000
+DEEP_LINKS_PER_MANIFEST = 10_000
+
+
+@dataclass(frozen=True)
+class DeepLinkFilter:
+    """The URI parts of one browsable intent filter, merged across its <data> elements and sorted."""
+
+    component: str
+    filter_index: int
+    auto_verify: bool
+    schemes: tuple[str, ...]
+    ssps: tuple[tuple[str, str], ...]
+    authorities: tuple[tuple[str, str | None], ...]
+    paths: tuple[tuple[str, str], ...]
+    mime_types: tuple[str, ...]
+
+    @property
+    def combinations(self) -> int:
+        if self.authorities:
+            per_scheme = len(self.ssps) + len(self.authorities) * max(1, len(self.paths))
+        else:
+            # Without a host, paths are ignored; without an ssp either, the scheme alone matches.
+            per_scheme = len(self.ssps) or 1
+        return len(self.schemes) * per_scheme
+
+
+def _deep_link_filter(component: str, index: int, auto_verify: bool, data_elements: list[dict]) -> DeepLinkFilter | None:
+    """Merge the <data> elements of one filter the way IntentFilter stores them.
+
+    All <data> elements of a filter contribute to one set of schemes, scheme-specific parts, authorities and
+    paths (never across filters). A port belongs to the host on its own element and is dropped without one.
+    Without a scheme the filter matches only content:/file: data or no data at all, so no link reaches it.
+    An empty scheme only matches scheme-less URIs and is not a link either.
+    """
+    schemes = sorted({data["scheme"] for data in data_elements if data["scheme"]})
+    if not schemes:
+        return None
+    return DeepLinkFilter(
+        component=component,
+        filter_index=index,
+        auto_verify=auto_verify,
+        schemes=tuple(schemes),
+        ssps=tuple(sorted({(kind, data[kind]) for data in data_elements for kind in _SSP_KINDS if data[kind] is not None})),
+        authorities=tuple(
+            sorted(
+                {(data["host"], data["port"]) for data in data_elements if data["host"] is not None},
+                key=lambda item: (item[0], *_port_key(item[1])),
             )
-    return filters, deep_links
+        ),
+        paths=tuple(sorted({(kind, data[kind]) for data in data_elements for kind in _PATH_KINDS if data[kind] is not None})),
+        mime_types=tuple(sorted({data["mimeType"] for data in data_elements if data["mimeType"] is not None})),
+    )
 
 
-def _path_kind(data: dict) -> str:
-    if data.get("path"):
-        return "path"
-    if data.get("path_prefix"):
-        return "pathPrefix"
-    if data.get("path_pattern"):
-        return "pathPattern"
-    return "none"
+def _port_key(port: str | None) -> tuple[bool, str]:
+    # No port sorts before any declared one; an empty port (install fails on it) must not tie with None.
+    return (port is not None, port or "")
 
 
-def _build_uri_pattern(data: dict, path_value: str | None) -> str:
-    scheme = data.get("scheme") or "*"
-    host = data.get("host") or "*"
-    port = data.get("port")
-    port_part = f":{port}" if port else ""
-    return f"{scheme}://{host}{port_part}{path_value or ''}"
+def _deep_link_sort_key(row: dict) -> tuple:
+    return (
+        row["component"],
+        row["filter_index"],
+        row["scheme"],
+        row["host"] or "",
+        *_port_key(row["port"]),
+        row["path_kind"],
+        row["path_value"] or "",
+        row.get("ssp_kind") or "",
+        row.get("ssp_value") or "",
+    )
+
+
+def _iter_deep_links(link_filter: DeepLinkFilter) -> Iterator[dict]:
+    """Yield the filter's URI combinations lazily, in _deep_link_sort_key order.
+
+    For each scheme a URI matches through a scheme-specific part, or else through an authority and, when the
+    filter has paths, one of its paths (IntentFilter.matchData). Without hosts or ssps the scheme matches alone.
+    """
+    for scheme in link_filter.schemes:
+        ssp_rows = (_deep_link_row(link_filter, scheme, ssp=ssp) for ssp in link_filter.ssps)
+        if link_filter.authorities:
+            authority_rows: Iterator[dict] = (
+                _deep_link_row(link_filter, scheme, authority=authority, path=path)
+                for authority in link_filter.authorities
+                for path in (link_filter.paths or (None,))
+            )
+        elif link_filter.ssps:
+            authority_rows = iter(())
+        else:
+            authority_rows = iter((_deep_link_row(link_filter, scheme),))
+        yield from heapq.merge(ssp_rows, authority_rows, key=_deep_link_sort_key)
+
+
+def _deep_link_row(
+    link_filter: DeepLinkFilter,
+    scheme: str,
+    authority: tuple[str, str | None] | None = None,
+    path: tuple[str, str] | None = None,
+    ssp: tuple[str, str] | None = None,
+) -> dict:
+    host, port = authority or (None, None)
+    path_kind, path_value = path or ("none", None)
+    row: dict = {
+        "component": link_filter.component,
+        "filter_index": link_filter.filter_index,
+        "scheme": scheme,
+        "host": host,
+        "port": port,
+        **{column: path_value if kind == path_kind else None for kind, column in _PATH_COLUMNS.items()},
+        "path_kind": path_kind,
+        "path_value": path_value,
+        "auto_verify": link_filter.auto_verify,
+    }
+    if ssp is not None:
+        row["ssp_kind"], row["ssp_value"] = ssp
+        row["uri_pattern"] = f"{scheme}:{_pattern_text(ssp[0], ssp[1])}"
+    else:
+        # "*" for a missing host: the filter then matches its scheme with any authority and any path. A declared
+        # empty host stays empty; it matches no link.
+        port_part = f":{port}" if port else ""
+        path_part = _pattern_text(path_kind, path_value) if path_value is not None else ""
+        row["uri_pattern"] = f"{scheme}://{'*' if host is None else host}{port_part}{path_part}"
+    if link_filter.mime_types:
+        # The filter also requires one of these types. A content: URI gets its type from the provider and an
+        # intent: URI can carry one, so such rows stay reachable; a plain https link has no type.
+        row["mime_types"] = list(link_filter.mime_types)
+    return row
+
+
+def _pattern_text(kind: str, value: str) -> str:
+    # Values print as declared. A path suffix matches the end of a path, which always starts with "/".
+    if kind == "pathSuffix":
+        return f"/*{value}"
+    return f"*{value}" if kind == "sspSuffix" else value
+
+
+def _expand_deep_links(link_filters: list[DeepLinkFilter], warnings: list[str]) -> list[dict]:
+    """One row per URI combination, capped per filter and per manifest without building the full product.
+
+    Rows of different filters never interleave in sort order (except for components declared twice under one
+    name, kept in manifest order), so walking the filters in (component, index) order and each filter's rows in
+    sorted order keeps a deterministic sorted prefix when a cap cuts. A warning names each filter that a cap
+    cut; filters the manifest cap dropped entirely are counted, not named, so warnings stay bounded.
+    """
+    rows: list[dict] = []
+    wanted = 0
+    dropped_filters = 0
+    for link_filter in sorted(link_filters, key=lambda item: (item.component, item.filter_index)):
+        combinations = link_filter.combinations
+        wanted += min(combinations, DEEP_LINKS_PER_FILTER)
+        budget = min(DEEP_LINKS_PER_FILTER, DEEP_LINKS_PER_MANIFEST - len(rows))
+        if budget <= 0:
+            dropped_filters += 1
+            continue
+        kept = list(itertools.islice(_iter_deep_links(link_filter), budget))
+        rows.extend(kept)
+        if len(kept) < combinations:
+            warnings.append(
+                f"{link_filter.component} intent-filter[{link_filter.filter_index}]: {combinations} deep-link URI "
+                f"combinations; reporting the first {len(kept)} in sorted order"
+            )
+    if wanted > DEEP_LINKS_PER_MANIFEST:
+        warnings.append(
+            f"deep links: {wanted} rows across the manifest after the per-filter cap of {DEEP_LINKS_PER_FILTER}; "
+            f"reporting the first {DEEP_LINKS_PER_MANIFEST} in sorted order ({dropped_filters} filters omitted)"
+        )
+    return rows
 
 
 def _extract_custom_permissions(reader: ManifestReader, manifest: XmlElement) -> list[dict]:
