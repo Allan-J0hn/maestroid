@@ -115,7 +115,7 @@ The workflow's `create_workspace` state names a `workspace-init` skill that is n
 ### 2. manifest-analysis
 - Parse AndroidManifest.xml and associated resources.
 - Enumerate exported activities/services/receivers/providers.
-- Extract intent filters, deep links/app links, custom permissions, provider authorities, FileProvider, queries visibility, cleartext settings, and network security config references (the referenced config file is not evaluated).
+- Extract intent filters, deep links/app links (one row per URI combination Android matches: every scheme x authority x path, and every scheme x scheme-specific part, of the `<data>` elements of one browsable filter; capped at 1,000 rows per filter and 10,000 per manifest), custom permissions, provider authorities, FileProvider, queries visibility, cleartext settings, and network security config references (the referenced config file is not evaluated).
 - Parsed with aapt or aapt2 (attributes bound by resource ID, `src/maestroid/android/`), apkanalyzer as a last resort.
 - Output: the `manifest-analysis` payload (attack surface).
 

@@ -228,7 +228,7 @@ class ReportGeneratorSkill(Skill):
             f"- Platform targeting: minSdk={shown['min_sdk']} targetSdk={shown['target_sdk']}",
             f"- Component mix: {overview['component_counts']}",
             f"- Exported components without permission: {len(overview['exported_without_permission'])}",
-            f"- Deep link handlers: {overview['deep_link_count']}",
+            f"- Deep link URIs: {overview['deep_link_count']}",
             f"- Content provider authorities: {overview['provider_authority_count']}",
             f"- Package visibility declarations: {overview['queries_visibility_count']}",
             f"- Cleartext traffic permitted: {overview['cleartext_traffic_permitted']}",
@@ -277,7 +277,7 @@ class ReportGeneratorSkill(Skill):
                     descriptor += f" process={interaction['process']}"
                 lines.append(descriptor)
                 if interaction["deep_links"]:
-                    lines.append(f"  deep_links={interaction['deep_links']}")
+                    lines.append(_deep_links_line(interaction["deep_links"]))
 
         lines.extend(
             [
@@ -333,7 +333,7 @@ class ReportGeneratorSkill(Skill):
             "## Attack Surface Summary",
             f"- Component mix: {overview['component_counts']}",
             f"- Exported components without permission: {len(overview['exported_without_permission'])}",
-            f"- Deep link handlers: {overview['deep_link_count']}",
+            f"- Deep link URIs: {overview['deep_link_count']}",
             f"- Content provider authorities: {overview['provider_authority_count']}",
             f"- Custom permissions declared: {overview['custom_permission_count']}",
             f"- Package visibility declarations: {overview['queries_visibility_count']}",
@@ -377,7 +377,7 @@ class ReportGeneratorSkill(Skill):
                 if interaction.get("process"):
                     lines.append(f"  process={interaction['process']}")
                 if interaction["deep_links"]:
-                    lines.append(f"  deep_links={interaction['deep_links']}")
+                    lines.append(_deep_links_line(interaction["deep_links"]))
 
         if overview["exported_without_permission"]:
             lines.extend(["", "## Priority Review Targets"])
@@ -385,6 +385,13 @@ class ReportGeneratorSkill(Skill):
                 lines.append(f"- Review exported component without permission: {component_name}")
 
         return "\n".join(lines) + "\n"
+
+
+def _deep_links_line(uri_patterns: list[str]) -> str:
+    # A component can match hundreds of URI combinations; the full list stays in findings.json.
+    shown = uri_patterns[:DEEP_LINKS_SHOWN_PER_COMPONENT]
+    more = len(uri_patterns) - len(shown)
+    return f"  deep_links={shown}" + (f" (+{more} more)" if more else "")
 
 
 def _input_line(input_summary: dict[str, Any] | None, analyzed_package: str) -> str | None:
@@ -467,6 +474,7 @@ KEPT_SOURCES_LINE = (
     "to it (apk-obfuscan secret and manifest locations are not)"
 )
 _SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+DEEP_LINKS_SHOWN_PER_COMPONENT = 10
 
 
 def _report_order(finding: dict[str, Any]) -> tuple[str, float, int, str]:

@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from maestroid.models import RunContext
-from maestroid.skills.report_generator import ReportGeneratorSkill
+from maestroid.skills.report_generator import DEEP_LINKS_SHOWN_PER_COMPONENT, ReportGeneratorSkill, _deep_links_line
 
 
 def test_report_generator_adds_apk_technical_overview(tmp_path: Path) -> None:
@@ -145,4 +145,12 @@ def test_report_generator_adds_apk_technical_overview(tmp_path: Path) -> None:
     assert "Manifest components backed by decompiled code" in result.structured_payload["report_md"]
     assert "com.example.MainActivity" in result.structured_payload["report_md"]
     assert "Ownership mix" in result.structured_payload["report_md"]
-    assert "Deep link handlers: 1" in result.structured_payload["report_md"]
+    assert "Deep link URIs: 1" in result.structured_payload["report_md"]
+    assert "  deep_links=['https://example.com/open*']\n" in result.structured_payload["overview_md"]
+
+
+def test_deep_links_line_shows_the_first_patterns_and_counts_the_rest() -> None:
+    patterns = [f"https://example.com/p{number:02d}" for number in range(DEEP_LINKS_SHOWN_PER_COMPONENT + 3)]
+
+    assert _deep_links_line(patterns) == f"  deep_links={patterns[:DEEP_LINKS_SHOWN_PER_COMPONENT]} (+3 more)"
+    assert _deep_links_line(patterns[:2]) == f"  deep_links={patterns[:2]}"

@@ -5,12 +5,16 @@ scripts/build_manifest_fixtures.py; the committed dumps are what the tools print
 """
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from maestroid.analysis.manifest_graph import build_manifest_graph
-from maestroid.android.manifest import build_manifest_payload
+from maestroid.android import manifest
+from maestroid.android.manifest import DeepLinkFilter, build_manifest_payload
 from maestroid.android.resources import parse_resource_dump
 from maestroid.android.xmltree import detect_dialect, parse_xmltree
 
@@ -24,6 +28,7 @@ FIXTURES = (
     "backup_disabled",
     "backup_reference",
     "backup_config_dependent",
+    "deep_links",
 )
 
 
@@ -248,3 +253,175 @@ def test_legacy_provider_default_export(dialect: str) -> None:
 def test_allow_backup(dialect: str, fixture: str, with_resources: bool, expected: tuple[bool, str]) -> None:
     application = _payload(fixture, dialect, with_resources=with_resources)["application"]
     assert (application["allow_backup"], application["allow_backup_reason"]) == expected
+
+
+def _link(component: str, index: int, scheme: str, uri: str, host: str | None = None, port: str | None = None,
+          path: tuple[str, str] | None = None, auto_verify: bool = False, **extra) -> dict:
+    kind, value = path or ("none", None)
+    return {
+        "component": f"com.example.links.{component}",
+        "filter_index": index,
+        "scheme": scheme,
+        "host": host,
+        "port": port,
+        "path": value if kind == "path" else None,
+        "path_prefix": value if kind == "pathPrefix" else None,
+        "path_pattern": value if kind == "pathPattern" else None,
+        "path_kind": kind,
+        "path_value": value,
+        "auto_verify": auto_verify,
+        "uri_pattern": uri,
+        **extra,
+    }
+
+
+def _sibling(scheme: str, host: str, path: tuple[str, str]) -> dict:
+    return _link("SiblingActivity", 0, scheme, f"{scheme}://{host}{path[1]}", host=host, path=path, auto_verify=True)
+
+
+def _ssp(index: int, scheme: str, kind: str, value: str, uri: str) -> dict:
+    return _link("SspActivity", index, scheme, uri, ssp_kind=kind, ssp_value=value)
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_deep_links_combine_the_data_elements_of_each_filter(dialect: str) -> None:
+    payload = _payload("deep_links", dialect)
+
+    assert payload["deep_links"] == [
+        # Also requires one of the types (a content: URI gets its type from the provider).
+        _link("MimeActivity", 0, "content", "content://*", mime_types=["image/*", "video/mp4"]),
+        # No host: the path and the port are ignored.
+        _link("NoHostActivity", 0, "exampleapp", "exampleapp://*"),
+        _link("PathKindsActivity", 0, "https", "https://docs.example.com/doc/[0-9]+", host="docs.example.com",
+              path=("pathAdvancedPattern", "/doc/[0-9]+")),
+        _link("PathKindsActivity", 0, "https", "https://docs.example.com/files/.*", host="docs.example.com",
+              path=("pathPattern", "/files/.*")),
+        _link("PathKindsActivity", 0, "https", "https://docs.example.com/*.pdf", host="docs.example.com",
+              path=("pathSuffix", ".pdf")),
+        # The port stays with its own host; the host-less port 9000 is dropped.
+        _link("PortActivity", 0, "https", "https://api.example.com:8443", host="api.example.com", port="8443"),
+        _link("PortActivity", 0, "https", "https://plain.example.com", host="plain.example.com"),
+        # 2 schemes x 2 hosts x 2 paths from seven separate elements; the repeated host counts once.
+        *(
+            _sibling(scheme, host, path)
+            for scheme in ("http", "https")
+            for host in ("*.cdn.example.com", "www.example.com")
+            for path in (("path", "/home"), ("pathPrefix", "/item/"))
+        ),
+        _ssp(0, "sms", "ssp", "5551234", "sms:5551234"),
+        _ssp(0, "sms", "sspAdvancedPattern", "[0-9]+", "sms:[0-9]+"),
+        _ssp(0, "sms", "sspPattern", ".*00", "sms:.*00"),
+        _ssp(0, "sms", "sspPrefix", "+1", "sms:+1"),
+        _ssp(0, "sms", "sspSuffix", "#", "sms:*#"),
+        # With a host as well, a URI matches through the ssp or through the authority.
+        _ssp(1, "geo", "ssp", "0,0", "geo:0,0"),
+        _link("SspActivity", 1, "geo", "geo://maps.example.com", host="maps.example.com"),
+        # Two browsable filters never combine; the filter without BROWSABLE adds nothing.
+        _link("TwoFiltersActivity", 0, "https", "https://one.example.com", host="one.example.com"),
+        _link("TwoFiltersActivity", 1, "twoapp", "twoapp://two/open", host="two", path=("path", "/open")),
+    ]
+    # SchemelessActivity has no scheme, so no link reaches it.
+    assert not any(link["component"].endswith("SchemelessActivity") for link in payload["deep_links"])
+    assert payload["warnings"] == []
+
+
+def _filter(schemes: int, hosts: int, paths: int, component: str = "com.example.Big", index: int = 0) -> DeepLinkFilter:
+    return DeepLinkFilter(
+        component=component,
+        filter_index=index,
+        auto_verify=False,
+        schemes=tuple(f"s{number:04d}" for number in range(schemes)),
+        ssps=(),
+        authorities=tuple((f"h{number:04d}.example.com", None) for number in range(hosts)),
+        paths=tuple(("path", f"/p{number:04d}") for number in range(paths)),
+        mime_types=(),
+    )
+
+
+def test_deep_link_cap_per_filter_keeps_the_sorted_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    link_filter = _filter(3, 20, 30)
+    warnings: list[str] = []
+    monkeypatch.setattr(manifest, "DEEP_LINKS_PER_FILTER", 5_000)
+    everything = manifest._expand_deep_links([link_filter], warnings)
+    assert len(everything) == link_filter.combinations == 1_800
+    assert everything == sorted(everything, key=manifest._deep_link_sort_key)
+    assert warnings == []
+
+    monkeypatch.setattr(manifest, "DEEP_LINKS_PER_FILTER", 1_000)
+    capped = manifest._expand_deep_links([link_filter], warnings)
+    assert capped == everything[:1_000]
+    assert warnings == ["com.example.Big intent-filter[0]: 1800 deep-link URI combinations; reporting the first 1000 in sorted order"]
+
+
+def test_deep_link_manifest_cap_cuts_a_filter_partway_and_counts_dropped_filters() -> None:
+    warnings: list[str] = []
+    filters = [_filter(1, 1, 500, component="com.example.A")] + [
+        _filter(1, 10, 100, component=f"com.example.B{number:02d}") for number in range(10)
+    ]
+    rows = manifest._expand_deep_links(filters, warnings)
+
+    assert len(rows) == 10_000
+    # A takes 500, B00-B08 take 1000 each, B09 is cut to 500 and nothing is left for later filters.
+    assert sum(1 for row in rows if row["component"] == "com.example.B09") == 500
+    assert warnings == [
+        "com.example.B09 intent-filter[0]: 1000 deep-link URI combinations; reporting the first 500 in sorted order",
+        "deep links: 10500 rows across the manifest after the per-filter cap of 1000; reporting the first 10000 in "
+        "sorted order (0 filters omitted)",
+    ]
+
+
+def test_deep_link_rows_merge_ssp_and_authority_rows_in_sort_order() -> None:
+    link_filter = DeepLinkFilter(
+        component="com.example.Mixed",
+        filter_index=0,
+        auto_verify=False,
+        schemes=("a", "b"),
+        ssps=(("ssp", "x"), ("sspPrefix", "")),
+        authorities=(("", None), ("h", None), ("h", ""), ("h", "80")),
+        paths=(("path", "/p"), ("pathPrefix", "/")),
+        mime_types=(),
+    )
+    rows = list(manifest._iter_deep_links(link_filter))
+    assert len(rows) == link_filter.combinations == 2 * (2 + 4 * 2)
+    keys = [manifest._deep_link_sort_key(row) for row in rows]
+    assert keys == sorted(keys)
+    assert len(set(keys)) == len(keys)
+    # A declared empty host stays empty in the pattern; only a missing host prints as "*".
+    assert {row["uri_pattern"] for row in rows if row["host"] == ""} == {"a:///p", "a:///", "b:///p", "b:///"}
+
+
+def test_deep_links_do_not_depend_on_the_hash_seed() -> None:
+    script = (
+        "import json, pathlib;"
+        "from maestroid.android.manifest import build_manifest_payload;"
+        "from maestroid.android.xmltree import parse_xmltree;"
+        f"text = pathlib.Path({str(GENERATED / 'deep_links' / 'aapt.xmltree.txt')!r}).read_text(encoding='utf-8');"
+        "print(json.dumps(build_manifest_payload(parse_xmltree(text, 'aapt'))['deep_links']))"
+    )
+    outputs = {
+        subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            check=True,
+            env={**os.environ, "PYTHONHASHSEED": seed},
+        ).stdout
+        for seed in ("0", "1", "2", "3")
+    }
+    assert len(outputs) == 1
+
+
+def test_deep_link_caps_do_not_build_the_full_product() -> None:
+    warnings: list[str] = []
+    # 10^9 combinations per filter: only the capped prefix may be generated.
+    filters = [_filter(1_000, 1_000, 1_000, component=f"com.example.C{number:02d}") for number in range(12)]
+    rows = manifest._expand_deep_links(filters, warnings)
+    assert len(rows) == manifest.DEEP_LINKS_PER_MANIFEST == 10_000
+    assert {row["component"] for row in rows} == {f"com.example.C{number:02d}" for number in range(10)}
+    assert rows == sorted(rows, key=manifest._deep_link_sort_key)
+    # One warning per filter the per-filter cap cut, then the manifest-wide one; C10 and C11 are only counted.
+    assert len(warnings) == 11
+    assert warnings[-1] == (
+        "deep links: 12000 rows across the manifest after the per-filter cap of 1000; reporting the first 10000 in "
+        "sorted order (2 filters omitted)"
+    )

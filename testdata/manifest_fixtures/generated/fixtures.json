@@ -19,6 +19,10 @@
       "apk_sha256": "14eb10cdf7d71d0a64e2a2776c7312b5d91a229b63aced4b2851779d4486712f",
       "source": "src/backup_reference"
     },
+    "deep_links": {
+      "apk_sha256": "737ffae45ab23b2969599d61fa5ecf57c7be18b35aec19b0a1fb86948864a6b2",
+      "source": "src/deep_links"
+    },
     "identity_debuggable": {
       "apk_sha256": "4c007ee6a9ebc3ad7d52c7d7a617ce47a2dc93063168421b8b89e0f2c6ae38a9",
       "source": "src/identity_debuggable"
