@@ -4,7 +4,8 @@ This document describes a target-state integration model, not the current runtim
 
 Current reality:
 - APK analysis currently runs through maestroid's internal Python CLI, workflow engine, and skill registry.
-- OpenClaw assets in this repository are design, packaging, and validation material.
+- OpenClaw assets in this repository are design, packaging, and validation material; the packaged skills under `openclaw/skills/packages/` are stubs that return `Not implemented`.
+- The current runtime has no LLM step. Its `llm-triage` stage only drops findings with a duplicate `finding_id` and records `llm_assist.used: false` on every finding.
 - The intended value of OpenClaw here is governance and bounded analyst-assist orchestration around deterministic skills, not replacement of those skills with free-form agents.
 
 ## Assumptions (explicit)
@@ -73,6 +74,8 @@ Recommended adoption order:
 
 ## 3) Deterministic Layer vs LLM Layer
 
+The LLM layer below is target state; nothing in the current runtime calls an LLM.
+
 ### Deterministic Layer (authoritative)
 - APK scanning, manifest extraction, decompilation, static rules, secrets detection, dataflow extraction, evidence capture.
 - Produces machine-verifiable findings with provenance.
@@ -104,8 +107,8 @@ Guardrails in OpenClaw:
 Reference definition: `workflows/lobster.maestroid.workflow.yaml`
 
 For every step:
-- Failure mode is explicit (`INPUT_INVALID`, `TOOL_FAIL`, `POLICY_VIOLATION`, `EVIDENCE_INCOMPLETE`, `APPROVAL_TIMEOUT`).
-- Retry policy is explicit (default max 2 for retryable tool failures).
+- Failure modes are explicit per state (`failure_modes`, e.g. `INPUT_INVALID`, `TOOL_FAIL`, `TOOL_TIMEOUT`, `POLICY_VIOLATION`, `EVIDENCE_INCOMPLETE`); the approval gate's timeout is its own transition (`on_timeout`).
+- Retry policy is explicit (`max_attempts: 2` for the retryable errors `TOOL_TIMEOUT`, `TRANSIENT_IO`, `TOOL_TEMP_FAIL`).
 - Checkpoint emitted after each successful step (`checkpoint.json`).
 - Artifact persistence policy defined per output class (raw, normalized, report).
 - Audit events include: start/end status, tool id/version, input artifact IDs, output artifact IDs, policy hash.
@@ -147,7 +150,7 @@ Replay procedure:
 ## 7) Extensibility and Versioning
 
 - New research tool = new Skill package + schema + tool policy entry.
-- Optional branch = Lobster conditional path keyed by run mode (`--profile research`).
+- Optional branch = Lobster conditional path keyed by a run-mode setting (for example a research mode; the current CLI's `--profile` selects an exploitability policy, not a workflow branch).
 - Bounded analyst-assist stages should consume normalized findings and emit advisory artifacts, not mutate deterministic evidence artifacts.
 - Versioning:
   - Skills: semantic version + content hash.
@@ -162,13 +165,14 @@ Backwards compatibility: workflow runner supports N and N-1 schema versions for 
 ## 8) Scaling and CI/CD
 
 ### Batch scaling
+Current runtime: `maestroid-batch` (`src/maestroid/batch.py`) scans a folder of APKs one at a time, each in its own `maestroid.cli` subprocess, resumes by skipping apps whose `run_manifest.json` matches the input's SHA-256, and writes `summary.md`, `summary.json` and `findings.csv`. The items below are target state.
 - Queue-backed run scheduler with per-tenant worker pools.
 - Workspace lifecycle manager with TTL cleanup.
 - Shared read-only tool cache; run-local write paths only.
 - Deterministic shard assignment by APK hash for reproducible distribution.
 
 ### CI/CD integration
-- CLI mode returns machine-readable status and artifact paths.
+Current runtime: the CLI writes `findings.json` and `run_manifest.json` and reports through exit codes (`--require-complete` exits 5 on an incomplete run). The items below are target state; the runtime writes no SARIF.
 - Optional SARIF upload stage for code scanning systems.
 - Policy-driven fail gates (e.g., fail build on high-severity/high-confidence findings).
 - Differential scan mode compares against prior approved baseline.

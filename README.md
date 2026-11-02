@@ -2,7 +2,7 @@
 
 Research-grade deterministic static security analysis framework for Android APKs, with supporting design material for future OpenClaw orchestration and bounded analyst-assist automation.
 
-This repository now includes a runnable deterministic core with typed skill contracts, schema-validated findings output, evaluation harnesses, disclosure-safe reporting, and supporting OpenClaw target-state design material.
+The repository holds a deterministic pipeline that runs end to end on real APKs and `.xapk` v2 containers, with typed skill contracts, schema-validated findings output, a batch scanner, evaluation harnesses, a ground-truth test app, disclosure-safe reporting, and supporting OpenClaw target-state design material.
 
 ## Current Project Direction
 
@@ -26,14 +26,14 @@ What this means in practice:
   - Skill/module breakdown
   - Workflow and failure states
   - Security model for agent execution
-  - MVP and scaling roadmap
+  - Output artifacts and future scaling phases
   - Risk analysis and evaluation methodology
 - [docs/roadmap.md](docs/roadmap.md)
-  - Phased delivery roadmap with milestones and definition-of-done gates
+  - Current state, phased roadmap with remaining milestones and definition-of-done gates
 - schemas/findings.schema.json
   - Canonical evidence-backed findings schema
 - workflows/maestroid.workflow.json
-  - Deterministic agentic workflow graph
+  - Deterministic workflow graph the runtime engine executes (skills, parallel static modules, optional dataflow gate, terminal states)
 
 ## OpenClaw Design Pack
 
@@ -69,7 +69,8 @@ What this means in practice:
 - Local check: `python scripts/validate_openclaw_contracts.py`
 - Fixture check: `python scripts/validate_skill_fixtures.py`
 - Package check: `python scripts/validate_skill_packages.py`
-- CI check: `.github/workflows/validate-openclaw-contracts.yml`
+- Rule family check: `python scripts/validate_rule_family_packs.py` (also run by pytest in `tests/test_rule_family_packs.py`)
+- CI check: `.github/workflows/validate-openclaw-contracts.yml` runs the first three, with `MAESTROID_REQUIRE_JSONSCHEMA=1` so the contract check fails instead of skipping schema-structure validation when `jsonschema` is not installed
 
 ## Environment Setup (Recommended)
 
@@ -133,7 +134,7 @@ docker run --rm -v "$PWD:/workspace" -w /workspace \
   -e MAESTROID_STRICT_TOOLS=1 \
   maestroid-strict-runtime:local \
   /bin/bash -lc "python3 scripts/verify_toolchain_lock.py && mkdir -p /tmp/scan && cp testdata/apps/maestroid-testapp.apk /tmp/scan/ \
-    && PYTHONPATH=src python3 -m maestroid.cli /tmp/scan/maestroid-testapp.apk --strict-tools --enable-dataflow --output-dir out-ci \
+    && PYTHONPATH=src python3 -m maestroid.cli /tmp/scan/maestroid-testapp.apk --strict-tools --enable-dataflow --require-complete --output-dir out-ci \
     && python3 scripts/check_expected_findings.py --output-dir out-ci"
 ```
 
@@ -147,7 +148,7 @@ To change the jadx version, update `version`, `version_regex`, `release_url` and
 
 ```bash
 cp testdata/apps/maestroid-testapp.apk /tmp/maestroid-testapp.apk
-.venv/bin/python -m maestroid.cli /tmp/maestroid-testapp.apk --strict-tools --enable-dataflow --output-dir out-testapp
+.venv/bin/python -m maestroid.cli /tmp/maestroid-testapp.apk --strict-tools --enable-dataflow --require-complete --output-dir out-testapp
 python3 scripts/check_expected_findings.py --output-dir out-testapp
 ```
 
@@ -189,43 +190,57 @@ make ci-watch-validate
 make ci-watch-tests
 ```
 
-Copy local tool env template:
+Copy the local tool env template (`tools.env` is git-ignored; nothing reads it automatically):
 
 ```bash
 cp tools.env.example tools.env
+source tools.env
 ```
+
+Environment variables:
+
+- `AAPT_BIN`, `AAPT2_BIN`: aapt and aapt2 for the manifest (see Manifest Analysis); `AAPT_BIN` is also used for `aapt dump badging` (see App identity). Otherwise looked up on `PATH`.
+- `APKANALYZER_BIN`: apkanalyzer, the last-resort manifest parser. Badging does not read it: with no aapt or aapt2 found, it runs `apkanalyzer` from `PATH`.
+- `APKSIGNER_BIN`: apksigner for signature verification and `.xapk` split certificates.
+- `JADX_BIN`: jadx; the version must match `tools/toolchain.lock.json` under `--strict-tools`.
+- `MAESTROID_STRICT_TOOLS=1`: same as `--strict-tools`.
+- `MAESTROID_JADX_TIMEOUT_SECONDS`: decompile timeout (default 1800).
+- `JADX_OPTS`: read by the jadx launcher, not by maestroid; for example `-Xmx8g` to cap jadx's heap.
+
+A `*_BIN` that points at a missing file gets a warning, and the tool is looked up on `PATH` (see Run Completeness).
 
 ## Current Runtime
 
 - Python package source: `src/maestroid`
-- CLI entrypoint: `maestroid`
-- Deterministic workflow engine: `src/maestroid/workflow_engine.py`
-- Skill registry and stubs: `src/maestroid/registry.py`, `src/maestroid/skills/*`
-- Declarative rule pack v1: `rules/rule-pack-v1.json`
+- CLI entrypoints: `maestroid` (one app) and `maestroid-batch` (several apps, see Batch Scanning)
+- Deterministic workflow engine: `src/maestroid/workflow_engine.py`, running `workflows/maestroid.workflow.json`; every skill's inputs and output are validated against `src/maestroid/contracts.py`
+- Skill registry and skills: `src/maestroid/registry.py`, `src/maestroid/skills/*` (apk-unpack, manifest-analysis, decompile-analysis, secrets-scan, rule-engine, optional dataflow-analysis, findings-normalizer, risk-scorer, llm-triage, report-generator)
+- Declarative rule pack: `rules/rule-pack-v1.json` (version 1.1.0, 10 rules), generated from `rules/families/*.json` by `python scripts/generate_rule_pack_from_families.py`; never edit it by hand
+- Dataflow source/sink profile: `rules/dataflow-profiles/android-default-v1.json`
+- Exploitability scoring policies: `rules/exploitability-policy-*.json` (see Quick Start)
 - Ownership library prefix list and publisher-namespace guards: `rules/ownership/library-prefixes-v1.json` (its version and sha256 are recorded under `tooling.skill_payloads` in `run_manifest.json`)
 - Output artifacts:
   - `findings.json`
   - `report.md`
   - `apk-overview.md`
-  - `run_manifest.json`: run settings (`strict_tools`, `dataflow_enabled`, profiles), the `input` that was given (see Accepted Inputs), tool versions and commands, the evidence loop, and the SHA-256 of each file written above
+  - `run_manifest.json`: run settings (`strict_tools`, `dataflow_enabled`, profiles), the `input` that was given (see Accepted Inputs), tool versions and commands (`tooling`), the `artifact_loop`, `completeness` (see Run Completeness), and the SHA-256 of each file written above
   - `decompiled/`, only with `--keep-sources`: the decompiled tree the run analyzed (see Keeping Decompiled Sources)
 
 Current runtime note:
 
 - APK analysis currently runs through `src/maestroid/cli.py`, `src/maestroid/workflow_engine.py`, and `src/maestroid/registry.py`
-- OpenClaw assets are validated and versioned in-repo, but they are not yet the runtime execution path for APK scanning
-- the runtime is beyond a bare scaffold, but it is still being hardened primarily around precision, provenance, and policy-governed execution semantics
+- OpenClaw assets are validated and versioned in-repo, but they are not the runtime execution path for APK scanning
+- the main remaining work is quality on real APKs, above all precision (see Known Limitations)
 
 ## Roadmap
 
-The project roadmap is maintained in [docs/roadmap.md](docs/roadmap.md).
+The project roadmap, with the current state and remaining milestones, is maintained in [docs/roadmap.md](docs/roadmap.md).
 
-Near-term priorities are:
+Next steps:
 
-- extraction fidelity for manifest and decompile stages
-- real-world precision and negative-fixture coverage
-- stronger ownership and structural "what touches what" modeling
-- disciplined OpenClaw adoption only after deterministic runtime quality is strong enough
+- scan the full test corpus with `maestroid-batch` to measure quality on real APKs
+- record per-finding first-party or third-party ownership in `findings.json`, so library findings can be filtered
+- dataflow precision (see Known Limitations)
 
 ## Quick Start
 
@@ -268,12 +283,7 @@ Near-term priorities are:
   maestroid /path/to/app.apk --output-dir ./out --enable-obfuscan-secrets
   ```
 
-  Optional command override:
-
-  ```bash
-  maestroid /path/to/app.apk --output-dir ./out --enable-obfuscan-secrets \
-    --obfuscan-command apk-obfuscan scan --path /tmp/input --format json
-  ```
+  An importable `apk_obfuscan` or `obfuscan` Python module is used first; otherwise maestroid runs `apk-obfuscan scan --path <decompiled sources> --format json` from `PATH`. `--obfuscan-command TOKEN...` (advanced) replaces that whole command, including the source path, and is ignored when the module is importable; argparse rejects tokens that start with `-`, so the override cannot carry flags such as `--path`. `maestroid-batch` does not pass it on.
 
 5. Optional exploitability policy override:
 
@@ -317,10 +327,10 @@ Near-term priorities are:
   maestroid-batch /path/to/apks/ --output-dir ./out-batch --enable-dataflow
   ```
 
-Run core test suite:
+Run the test suite (the live aapt tests skip unless `AAPT_BIN`, `AAPT2_BIN` or `PATH` gives a real aapt or aapt2; the test-app scan also needs apksigner and the locked jadx):
 
 ```bash
-PYTHONPATH=src pytest -q tests/test_determinism.py tests/test_rule_pack_v1.py
+make test
 ```
 
 ## Evaluation Harness
@@ -393,7 +403,7 @@ Interpretation guidance:
 ## Determinism & Safety Guarantees
 
 - Workflow graph is explicit and versioned.
-- Skill execution is contract-based and deterministic in this scaffold.
+- Every skill's inputs and output are validated against its contract (`src/maestroid/contracts.py`) before the next state runs.
 - Same decompiled tree and same tools give the same artifacts, whatever Python's hash seed, apart from per-run metadata: `run_id`, timestamps, the temporary workspace path, and the artifact digests in `run_manifest.json` that depend on them.
 - jadx 1.5.6 itself varies between runs on some apps: two decompilations of one APK with identical flags can differ (on one corpus app, 20 of 8,478 files differed, and still 6 with `-j 1`; a constant is inlined in one run and kept in a local in the other). The CLI decompiles afresh on every run, so two runs of one APK can differ wherever jadx's output differs.
 - No LLM runs in the pipeline. The `llm-triage` stage only drops findings whose `finding_id` repeats (a deterministic step), and every finding in `findings.json` records `llm_assist.used: false` with no operations.
@@ -509,21 +519,14 @@ This project specification is strictly defensive and disclosure-safe:
 - No offensive automation
 - Human approval required before any disclosure stage
 
-## Current Scaffold Limitations
+## Known Limitations
 
-- `decompile-analysis` still requires full hardened adapter parity across APK variants.
-- `manifest-analysis` does not yet merge `<data>` elements across an intent filter when building deep links, and does not evaluate the network security config file.
-- `dataflow-analysis` now runs a deterministic profile-backed static source/sink analyzer with structured flow evidence, coverage, and limitations.
-- `apk-unpack` currently extracts minimal metadata using zip inspection only.
-- Rule and secrets modules are baseline placeholders to validate end-to-end flow.
-- OpenClaw assets in this repository are not yet the runtime execution plane for APK scanning.
-- Agentic assistance is not yet used to analyze APKs at runtime; any future agent use is intended to be bounded to post-analysis triage, correlation, and reporting over structured evidence.
-
-## Next Implementation Targets
-
-- Improve real-world precision and prioritization quality on benchmarked APK outputs.
-- Tighten partial-result, provenance, and artifact publication semantics.
-- Connect pinned `jadx` adapter for deterministic decompilation index generation.
-- Add a tolerant native binary-XML parser as a fallback for manifests crafted to make aapt/aapt2 fail.
-- Expand dataflow and rule evaluation with negative fixtures that reflect real APK noise.
-- Treat OpenClaw adoption as a staged control-plane migration after deterministic runtime behavior is sufficiently hardened.
+- `findings.json` does not say whether a finding sits in first-party or third-party code, so library findings cannot be filtered out. Ownership is computed (`rules/ownership/library-prefixes-v1.json`) and used to rank dataflow flows, but it is not a per-finding field.
+- `dataflow-analysis` matches source and sink patterns on raw source lines, so calls named inside string literals and comments can match; helper methods are summarized by name within a file, so overloads share one summary. Propagation stays within one source file; reflection and native code are not modeled.
+- Rule-pack and regex secrets findings report `method_name: "unknown"`.
+- `manifest-analysis` does not merge `<data>` elements across an intent filter when building deep links, and records the network security config resource without evaluating the file.
+- There is no native binary-XML parser: a manifest crafted to make aapt and aapt2 fail falls back to apkanalyzer, or is reported as `manifest_unavailable`.
+- For an `.xapk`, only the base APK is analyzed (see Accepted Inputs).
+- `sample.apk` is a 183-byte placeholder with no decompilable code, so the tests that scan it (including the replay test in `tests/test_determinism.py`) do not exercise jadx; the test app covers a real scan.
+- OpenClaw assets in this repository are a design and contract pack validated in CI, not the runtime execution plane for APK scanning.
+- No LLM or agent analyzes APKs at runtime; any future agent use is intended to be bounded to post-analysis triage, correlation, and reporting over structured evidence.

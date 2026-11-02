@@ -70,13 +70,14 @@ JDK or Kotlin version may change the dex.
 The expectations describe the committed APK, not this source. After any change here:
 
 1. Rebuild with `scripts/build_test_app.sh`; it prints the APK's size and SHA-256 and the `source_tree_sha256` of
-   this directory (git-listed files, `README.md` excluded).
+   this directory (git-listed files, `README.md` excluded). Then rebuild `maestroid-testapp.xapk` with
+   `scripts/build_test_app_xapk.py`, which packages the committed APK as its base.
 2. Scan a copy of the new APK with `--strict-tools --enable-dataflow` and check every planted line against the jadx
    output.
-3. Update `maestroid-testapp.expected.json` (APK SHA-256 and size, `source_tree_sha256`, markers, findings, known
-   gaps) to the observed results, and run `scripts/check_expected_findings.py --output-dir <scan>` and
+3. Update `maestroid-testapp.expected.json` (APK and .xapk SHA-256 and size, `source_tree_sha256`, markers,
+   findings, known gaps) to the observed results, and run `scripts/check_expected_findings.py --output-dir <scan>` and
    `tests/test_test_app_expectations.py`.
-4. Commit the source, the APK and the expectations together.
+4. Commit the source, the APK, the .xapk and the expectations together.
 
 Planted features that a detector misses are recorded as known gaps with the observed jadx line; detectors are not
 changed to make the fixture pass.

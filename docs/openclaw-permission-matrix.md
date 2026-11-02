@@ -4,6 +4,8 @@ This matrix describes the target-state OpenClaw execution boundary for maestroid
 
 It is a design and validation artifact in the current repository. The active APK runtime still executes through maestroid's internal Python workflow and skill registry.
 
+Skill rows summarize `openclaw/skills/registry.yaml`; agent rows summarize `openclaw/agents/multi-agent.profile.yaml`.
+
 | Skill / Agent | Allowed Tools | Read Scope | Write Scope | Network | Write Outside Workspace |
 |---|---|---|---|---|---|
 | apk_workspace_init | fs.create_workspace, fs.hash | input APK path | /runs/{run_id}/** | Deny | No |
@@ -23,6 +25,8 @@ It is a design and validation artifact in the current repository. The active APK
 | Runner Agent | deterministic scanner tools only | /runs/{run_id}/** | artifacts/**, decompiled/** | Deny | No |
 | Analyzer Agent | normalize/mapping/risk/llm structured | artifacts/** | findings_triaged.json | Deny | No |
 | Reporter Agent | report.render_markdown, report.render_sarif, artifact.bundle | findings_triaged.json | output/** | Deny | No |
+
+The `dataflow_analysis` row differs from the registry, which still declares `analysis.flowdroid` and writes `artifacts/dataflow_findings.json`; the runner agent profile also lists `analysis.flowdroid`.
 
 Recommended interpretation:
 

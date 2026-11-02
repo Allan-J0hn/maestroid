@@ -3,6 +3,7 @@
 This threat model applies to a future OpenClaw-governed execution mode for maestroid.
 
 It should be read as a control target for staged adoption, not as evidence that the current repository already executes APK analysis through OpenClaw agents.
+The current runtime calls no LLM (its `llm-triage` stage only drops duplicate findings), so the LLM threats below apply only to the target state.
 
 ## Assets
 - Workflow integrity
@@ -42,6 +43,7 @@ It should be read as a control target for staged adoption, not as evidence that 
 
 6. **Toolchain tampering / drift**
    - Control: pinned versions + hash checks for tools and skill packages.
+   - Current runtime: `tools/toolchain.lock.json` pins jadx by version and release SHA-256 (the SHA-256 is checked when `docker/strict-runtime.Dockerfile` builds), and `--strict-tools` rejects a jadx version other than the lock; skill package hashes do not exist yet.
    - Control: run manifest records workflow, policy, and skill hashes for replay.
 
 ## Residual Risks

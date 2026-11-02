@@ -12,19 +12,23 @@ It assumes the following strategic constraints remain fixed:
 
 ## Current State Summary
 
-The project already has a usable deterministic core:
+As of November 2026 the deterministic core runs end to end on real APKs and is ready to be used for research at corpus scale (see `CHANGELOG.md` for the detail):
 
-- CLI, workflow engine, skill registry, and typed contracts are in place
-- manifest, decompile, rules, secrets, optional dataflow, normalization, scoring, triage, and reporting stages all exist
-- evaluation harnesses exist for detector families, end-to-end findings, and raw dataflow behavior
-- artifact provenance and publication semantics are beginning to mature
-- a standalone human-readable APK overview artifact now exists
+- CLI, workflow engine, skill registry and typed contracts; manifest, decompile, rules, secrets, optional dataflow, normalization, scoring, deduplication and reporting stages
+- manifest parsing binds attributes by resource ID and follows PackageManager semantics; parsed with aapt or aapt2 on every APK in the 47-app test corpus
+- jadx 1.5.6 pinned in `tools/toolchain.lock.json`, with its exit codes, timeouts and version checks handled
+- `.xapk` v2 input; other inputs are rejected with a failed run manifest
+- incomplete runs are stated in `run_manifest.json`, the reports and the exit code (`--require-complete`)
+- ownership attribution uses real class names, a versioned library prefix list and publisher-namespace rules
+- `--keep-sources` keeps the decompiled tree that findings point into; `maestroid-batch` scans a folder of apps and ranks findings across them
+- a ground-truth test app with expected findings, checked in a strict container scan in CI; pytest on Python 3.12 and 3.15
+- no LLM runs in the pipeline
 
-The main gap is not missing architecture. The main gap is quality on real APKs:
+The main gap is quality on real APKs, which the next step (scanning the full corpus with `maestroid-batch`) is meant to measure:
 
-- extraction fidelity is still uneven across APK variants
-- prioritization and precision remain weaker than synthetic benchmark performance suggests
-- ownership attribution and structural program understanding are still too shallow for high-confidence analyst workflows
+- precision: dataflow matches inside string literals and comments, and library findings crowd app findings
+- findings do not say whether they sit in first-party or third-party code, so library hits cannot be filtered
+- structural program understanding (component-to-code linkage, "what touches what") does not exist yet
 
 ## End-State Vision
 
@@ -47,11 +51,11 @@ Ideal implementation:
 - tool pinning, strict mode, and deterministic replay are standard operational paths rather than optional experiments
 - partial results are clearly marked and never silently promoted as complete evidence
 
-Milestones:
-- all core skills emit stable logical artifact refs
-- failure manifests preserve artifact_loop and tooling state even on early termination
-- deterministic replay tests cover the default workflow and the dataflow-enabled branch
-- strict tool policy is exercised in CI and documented as a supported execution mode
+Status: mostly done. Failure manifests keep the artifact loop and tooling; incomplete runs are recorded in `completeness`; strict tool mode runs in CI on the test app (APK and `.xapk`); a replay test covers the strict, dataflow-enabled scan of the test app; outputs do not depend on Python's hash seed.
+
+Remaining milestones:
+- all core skills emit stable logical artifact refs (today only findings-normalizer and risk-scorer do)
+- measure jadx 1.5.6 run-to-run variance at corpus scale and decide how runs record it (for example a decompiled-tree digest)
 
 Definition of done:
 - repeated runs over the same APK under the same toolchain produce stable canonical outputs
@@ -70,11 +74,14 @@ Ideal implementation:
 - decompilation indexing produces stable class, file, method, and source-root mappings despite package oddities and decompiler noise
 - extraction stages emit explicit confidence and limitation statements when adapters are partial
 
-Milestones:
-- binary manifest parser adapter reaches parity with current aapt/apkanalyzer fallback path
-- decompile index quality is validated on obfuscated and mixed-language fixtures
-- source-to-class and manifest-to-component mappings are benchmarked with positive and negative fixtures
-- extraction-specific fixtures cover malformed manifests, aliases, providers, split behaviors, and partial tooling conditions
+Status: manifest extraction hardened (resource-ID binding, aapt/aapt2 dialects, resource resolution, PackageManager semantics, real-tool fixtures), `.xapk` v2 base analysis, app identity resolved from badging or the binary manifest, jadx outcomes and limitations reported.
+
+Remaining milestones:
+- a tolerant native binary-XML parser for manifests crafted to make aapt and aapt2 fail
+- merge deep-link `<data>` elements per intent filter; evaluate the network security config
+- validate decompile index quality on obfuscated and mixed-language fixtures
+- benchmark source-to-class and manifest-to-component mappings with positive and negative fixtures
+- analyze config-split resources and native libraries of `.xapk` inputs (only the base APK is analyzed today)
 
 Definition of done:
 - manifest and decompile payloads are reliable enough to serve as first-class evidence sources for downstream reporting and scoring
@@ -91,6 +98,8 @@ Ideal implementation:
 - exploitability scoring and prioritization policies separate severe-but-common indicators from review-worthy findings
 - rules are calibrated to distinguish app code from SDK/library code more effectively
 - the end-to-end findings benchmark becomes the primary quality gate for feature promotion
+
+Status: started. MST-EXPORT-001 severity follows the component's exposure class; dead rule patterns (RANDOM-001, CRYPTO-002 implicit ECB, FILE-001) were fixed against real jadx output; the ground-truth test app pins the expected findings and known gaps; batch summaries rank findings across apps by exploitability score.
 
 Milestones:
 - negative fixture coverage is expanded across rule, secret, and dataflow families
@@ -114,7 +123,10 @@ Ideal implementation:
 - the system builds a deterministic interaction graph showing component entrypoints, deep-link handlers, providers, IPC boundaries, WebView surfaces, storage writers, network callers, and SDK egress points
 - the APK overview becomes a genuine analyst handoff document, not just an attack-surface summary
 
-Milestones:
+Status: ownership uses real class names, one implementation shared by all stages, a versioned library prefix list (`rules/ownership/library-prefixes-v1.json`) and publisher-namespace rules; it is used for prioritization but not recorded per finding.
+
+Remaining milestones:
+- record first-party or third-party ownership on every finding in `findings.json` and in the batch summary
 - ownership model expands beyond prefix matching
 - component-to-code linkage is added and benchmarked
 - a deterministic “what touches what” graph is introduced for first-party code
@@ -135,6 +147,8 @@ Ideal implementation:
 - method-local propagation is supplemented by controlled cross-method summaries, field propagation, and bounded unsupported-construct handling
 - dataflow outputs include structured locations, taint chains, path steps, barriers, ownership, confidence basis, and limitations for every retained flow
 - precision is protected through explicit exclusions and profile-specific review semantics
+
+Status: one method segmentation is shared with the code index, results no longer depend on Python's hash seed, and flows in code of unknown ownership are ranked below first-party flows instead of dropped. Known precision problems: matches inside string literals and comments, overloaded methods sharing one summary, one source kept per assignment, OkHttpClient and Retrofit listed as both source and sink.
 
 Milestones:
 - raw dataflow evaluation expands with negative and noisy fixtures
@@ -245,13 +259,11 @@ The following gates should apply across the roadmap:
 
 ## Recommended Next Sequence
 
-If the project needs one practical sequence from today’s state, it should be:
+From today's state:
 
-1. finish extraction hardening for manifest and decompile fidelity
-2. push hard on real-world precision and negative-fixture coverage
-3. deepen ownership attribution and structural “what touches what” modeling
-4. mature dataflow only where it clearly improves analyst value
-5. stabilize reviewer-facing artifacts and publication semantics
+1. scan the full test corpus with `maestroid-batch` (`--enable-dataflow --keep-sources`) and let real use set the order of the precision work
+2. record first-party or third-party ownership on every finding, so library hits can be filtered
+3. dataflow precision: no matches inside string literals or comments, overloaded methods kept apart, sources and sinks not listed twice
+4. real-world precision and negative-fixture coverage for the rule families that the corpus run shows to be noisy
+5. structural "what touches what" modeling and reviewer-facing artifacts
 6. adopt OpenClaw in narrow control-plane increments after the deterministic path is strong enough
-
-That sequence best matches the current codebase, the existing evaluation surfaces, and the intended long-term shape of the project.
