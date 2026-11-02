@@ -15,14 +15,6 @@
   },
   "cases": [
     {
-      "id": "smoke-empty-det1",
-      "description": "Control case with no findings",
-      "findings_path": "out-det1/findings.json",
-      "expected": {
-        "findings": []
-      }
-    },
-    {
       "id": "synthetic-webview-end-to-end",
       "description": "Synthetic final findings artifact for shipped Android-aware WebView coverage",
       "findings_path": "testdata/evaluation/api-misuse-webview/findings.json",
@@ -42,86 +34,6 @@
             "class_name": "com.example.app.WebActivity",
             "line_start": 4,
             "method_name": "configure",
-            "exploitability_tier": "P2"
-          }
-        ]
-      }
-    },
-    {
-      "id": "pranabreath-signal-sample",
-      "description": "Sample of expected high-signal findings from real APK run",
-      "findings_path": "out-real-com.abdula.pranabreath/findings.json",
-      "expected": {
-        "findings": [
-          {
-            "rule_id": "MST-WEBVIEW-001",
-            "file_path": "sources/com/abdula/pranabreath/view/p047c/C0663ab.java",
-            "class_name": "sources.com.abdula.pranabreath.view.p047c.C0663ab",
-            "line_start": 38
-          },
-          {
-            "rule_id": "MST-SSL-001",
-            "file_path": "sources/p000a/p001a/p002a/p003a/p004a/p010e/C0059g.java",
-            "class_name": "sources.p000a.p001a.p002a.p003a.p004a.p010e.C0059g",
-            "line_start": 68
-          },
-          {
-            "rule_id": "MST-SECRET-001",
-            "file_path": "sources/com/crashlytics/android/p059a/C0908af.java",
-            "class_name": "sources.com.crashlytics.android.p059a.C0908af",
-            "line_start": 55
-          },
-          {
-            "rule_id": "MST-DATAFLOW-001",
-            "file_path": "sources/com/abdula/pranabreath/p037a/p039b/C0552j.java",
-            "class_name": "sources.com.abdula.pranabreath.p037a.p039b.C0552j",
-            "line_start": 182,
-            "exploitability_tier": "P2"
-          }
-        ]
-      }
-    },
-    {
-      "id": "reddit-prioritized-sample",
-      "description": "Subset of expected findings from prioritized reddit run",
-      "findings_path": "out-real-prioritized-reddit/findings.json",
-      "expected": {
-        "findings": [
-          {
-            "rule_id": "MST-CRYPTO-001",
-            "file_path": "sources/com/android/volley/InternalUtils.java",
-            "class_name": "sources.com.android.volley.InternalUtils",
-            "line_start": 12
-          },
-          {
-            "rule_id": "MST-WEBVIEW-001",
-            "file_path": "sources/com/reddit/frontpage/p009ui/detail/web/WebBrowserFragment.java",
-            "class_name": "sources.com.reddit.frontpage.p009ui.detail.web.WebBrowserFragment",
-            "line_start": 106
-          },
-          {
-            "rule_id": "MST-SSL-001",
-            "file_path": "sources/io/fabric/sdk/android/services/network/PinningTrustManager.java",
-            "class_name": "sources.io.fabric.sdk.android.services.network.PinningTrustManager",
-            "line_start": 68
-          },
-          {
-            "rule_id": "MST-EXPORT-001",
-            "file_path": "AndroidManifest.xml",
-            "class_name": "com.reddit.frontpage.redditauth_private.ui.AuthActivity",
-            "line_start": 1
-          },
-          {
-            "rule_id": "MST-SECRET-001",
-            "file_path": "sources/com/twitter/sdk/android/core/TwitterAuthToken.java",
-            "class_name": "sources.com.twitter.sdk.android.core.TwitterAuthToken",
-            "line_start": 40
-          },
-          {
-            "rule_id": "MST-DATAFLOW-001",
-            "file_path": "sources/com/reddit/frontpage/http/OkHttpDataSource.java",
-            "class_name": "sources.com.reddit.frontpage.http.OkHttpDataSource",
-            "line_start": 10,
             "exploitability_tier": "P2"
           }
         ]

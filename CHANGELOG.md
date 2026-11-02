@@ -68,6 +68,7 @@ releases yet; the package version is 0.1.0.
 - CI workflows, untracked since 42c67df, are tracked again.
 
 ### Removed
+- Three findings-benchmark cases in `testdata/evaluation-benchmark.json` (`smoke-empty-det1`, `pranabreath-signal-sample`, `reddit-prioritized-sample`) that read git-ignored local `out-*` outputs from February 2026, which no longer exist and carried `sources.`-prefixed class names; `make evaluate` skipped them with warnings. The synthetic WebView case remains.
 - `third_party_prefixes` in dataflow profiles (`android-default` is now version 1.1.0). Dataflow analysis uses the shared library prefix list; loading a profile that still has the key fails with an error naming the profile file and the key.
 - GitHub Copilot instructions, agents and prompts, replaced by `AGENTS.md`, `CLAUDE.md` and `.claude/`.
 - Hand-written manifest fixtures that did not match real aapt output.
