@@ -34,7 +34,9 @@ That makes a lightweight review workflow more useful than a complex multi-agent 
 
 ## Day-To-Day Use
 
-Before implementation for non-trivial work:
+Each agent task runs in its own git worktree and branch and ends in a draft pull request. Before opening the pull request, the agent has `maestroid-breakage-reviewer` (the role behind `/patch-review`) review its patch; the review skills are user-invoked (`disable-model-invocation`), so an agent delegates to the role by name.
+
+Before implementation of changes to contracts or the core pipeline:
 1. Run `/direction-review` to check architecture fit.
 2. Run `/change-premortem` to predict likely breakage.
 

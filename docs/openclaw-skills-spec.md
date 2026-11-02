@@ -4,12 +4,14 @@ This specification describes the target-state OpenClaw skill contract surface fo
 
 It is currently used as design and validation material in this repository. The active APK runtime still executes the internal maestroid Python skills and workflow engine. Any migration to OpenClaw should preserve the same evidence-backed behavior and artifact contracts.
 
-All skills are deterministic unless explicitly marked advisory (`bounded_llm_triage`).
+The per-skill input and output schemas are in `schemas/skills/` and the tool and file-access policy in `openclaw/skills/registry.yaml`; this page summarizes them.
+
+All skills are deterministic unless explicitly marked advisory (`bounded_llm_triage`). The current runtime has no LLM step: its `llm-triage` stage only drops duplicate `finding_id`s.
 Common input envelope:
 - `run_id`, `apk_sha256`, `workspace_root`, `input_artifact_refs[]`, `config`, `policy_hash`
 
 Common output envelope:
-- `status`, `output_artifact_refs[]`, `payload`, `tool_invocations[]`, `skill_version`, `skill_hash`
+- `status`, `output_artifact_refs[]`, `payload`, `tool_invocations[]`, `skill_version`, `skill_hash`, `deterministic`
 
 ## 1) apk_workspace_init
 - Purpose: validate APK input, create isolated `/runs/{run_id}` workspace, compute initial hashes.
@@ -32,7 +34,7 @@ Common output envelope:
 ## 3) manifest_surface_analysis
 - Purpose: enumerate attack surface from manifest/resources.
 - Input schema: `{input_apk_ref: string, apk_metadata_ref: string}`
-- Output schema: `{exported_components[], intent_filters[], deep_links[], custom_permissions[], provider_authorities[], file_provider, queries_visibility[], cleartext_traffic_permitted, network_security_config}`
+- Output schema: `{exported_components[], intent_filters[], deep_links[], custom_permissions[], provider_authorities[], queries_visibility[], file_provider?, cleartext_traffic_permitted?, network_security_config?, component_details?, application?, provenance?, warnings?, notes?, tooling?}`
 - Allowed tools: `apk.manifest_parse`
 - File access: read input APK; write `artifacts/attack_surface.json`
 - Network: denied
@@ -50,7 +52,7 @@ Common output envelope:
 ## 5) static_rule_engine
 - Purpose: AST/pattern detection across decompiled code + manifest context.
 - Input schema: `{source_root: string, ruleset_version: string, attack_surface_ref: string}`
-- Output schema: `{findings[]}`
+- Output schema: `{findings[], ruleset_version}`
 - Allowed tools: `analysis.ast_rules`
 - File access: read `decompiled/**`, `attack_surface.json`; write `artifacts/rule_findings.json`
 - Network: denied
@@ -62,13 +64,14 @@ Common output envelope:
 - Output schema: `{flows[], sources[], sinks[], coverage, profile, limitations, notes, tooling}`
 - Allowed tools: `analysis.profiled_static_dataflow`
 - File access: read input APK/decompiled; publish logical artifact ref `artifact:dataflow-analysis:raw`
+- Registry drift: `openclaw/skills/registry.yaml` still declares the tool `analysis.flowdroid` and the write path `artifacts/dataflow_findings.json`, and the runner agent in `openclaw/agents/multi-agent.profile.yaml` lists `analysis.flowdroid`.
 - Network: denied
 - Write outside workspace: no
 
 ## 7) secrets_detection
 - Purpose: deterministic string extraction + secret rule matching.
 - Input schema: `{source_root: string, secret_ruleset_version: string}`
-- Output schema: `{findings[]}`
+- Output schema: `{findings[], ruleset_version}`
 - Allowed tools: `analysis.string_extract`, `analysis.secret_rules`
 - File access: read `decompiled/**`; write `artifacts/secrets_findings.json`
 - Network: denied
@@ -121,8 +124,8 @@ Common output envelope:
 
 ## Bounded advisory step: bounded_llm_triage
 - Purpose: deduplication, confidence refinement, OWASP context explanation, remediation language, and analyst-facing prioritization over existing evidence.
-- Input schema: `{findings_scored_ref}`
-- Output schema: `{findings_triaged[]}`
+- Input schema: `{findings_scored_ref, llm_constraints: {input_mode, allowed_operations[], create_new_findings}}`
+- Output schema: `{findings_triaged[], llm_policy_enforced}`
 - Allowed tools: `llm.structured_reasoning`
 - File access: read scored findings; write `artifacts/findings_triaged.json`
 - Network: denied

@@ -16,7 +16,7 @@ Layout:
 - `src/maestroid/analysis/`: shared indexes (code index, text inventory, ownership, manifest graph) and `java_source.py`, the single method segmentation used by the code index and dataflow.
 - `src/maestroid/detectors/`: detector families run by the rule engine.
 - `rules/`: rule families (`rules/families/*.json`, the source of truth), the generated `rules/rule-pack-v1.json`, exploitability policies, dataflow profiles, the ownership library prefix list (`rules/ownership/`).
-- `schemas/`, `openclaw/`, `skills/`: OpenClaw target-state design and contract pack, validated in CI but not the runtime. The top-level `skills/` directory holds OpenClaw skill packages, unrelated to `.claude/skills/`.
+- `schemas/`, `openclaw/`, `skills/`: OpenClaw target-state design and contract pack, validated in CI but not the runtime. The skill packages are in `openclaw/skills/packages/`; the top-level `skills/` directory holds only `skill-contracts.md` and is unrelated to `.claude/skills/`.
 - `testdata/`: fixtures and benchmark manifests. `tests/`: pytest suite.
 - `tools/toolchain.lock.json`: pinned external tool versions; `docker/strict-runtime.Dockerfile` builds from it.
 
@@ -27,6 +27,7 @@ Layout:
 - `make evaluate` runs the detector, findings and dataflow evaluation harnesses.
 - Validators, all expected to pass: `python scripts/validate_openclaw_contracts.py`, `python scripts/validate_skill_fixtures.py`, `python scripts/validate_skill_packages.py`, `python scripts/validate_rule_family_packs.py`.
 - Run the pipeline: `.venv/bin/python -m maestroid.cli <apk> --output-dir <dir> [--enable-dataflow] [--strict-tools]`.
+- Scan several apps: `.venv/bin/python -m maestroid.batch <apks or folders> --output-dir <dir> [--enable-dataflow] [--keep-sources]` (summary in `<dir>/summary.md`).
 
 CI (`.github/workflows/`) runs the contract validators, a strict container scan and pytest on Python 3.12 and 3.15. CI has no aapt or aapt2, so the live-tool tests skip there; run `make test` with `AAPT_BIN` set before pushing manifest changes.
 

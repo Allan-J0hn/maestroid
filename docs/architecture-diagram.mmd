@@ -1,24 +1,25 @@
 flowchart TD
-    A[Hostile APK Input] --> B[APK Intake Sandbox]
+    A[Hostile APK or XAPK Input] --> B[CLI input resolution: base APK of an XAPK, other inputs rejected]
     B --> C[apk-unpack]
     C --> D[manifest-analysis]
-    D --> E[decompile-analysis jadx]
-    E --> F1[secrets-scan]
-    E --> F2[rule-engine]
-    F1 --> G[findings-normalizer]
-    F2 --> G
-    G --> H{Dataflow enabled}
+    D --> E[decompile-analysis jadx 1.5.6]
+    E --> F1[rule-engine]
+    E --> F2[secrets-scan]
+    F1 --> H{Dataflow enabled}
+    F2 --> H
     H -->|yes| I[dataflow-analysis profile-backed]
-    H -->|no| J[risk-scorer]
-    I --> J
-    J --> K[LLM Triage constrained]
+    H -->|no| G[findings-normalizer]
+    I --> G
+    G --> J[risk-scorer]
+    J --> K[llm-triage: dedup by finding_id, no LLM]
     K --> L[report-generator]
-    L --> M[findings.json + report.md + optional SARIF]
-    M --> N[Human Approval Gate]
+    L --> M[findings.json + report.md + apk-overview.md + run_manifest.json]
+    M --> N[completed_review_required: human review]
+    C & D & E & G & J & L -->|failed| X[failed: run_manifest.json only]
 
     subgraph Control Plane
       O[Deterministic Workflow Engine]
-      P[Policy Engine]
+      P[contracts.py skill input and output validation]
     end
 
     O -. orchestrates .-> C

@@ -10,8 +10,8 @@ openclaw/
     registry.yaml                    # authoritative pinned registry
     packages/
       apk_workspace_init/
-        skill.yaml                   # local package manifest (id, version, hash)
-        skill.py
+        skill.yaml                   # local package manifest (id, version, deterministic, entrypoint)
+        skill.py                     # stub: returns status "failed", "Not implemented"
       apk_metadata_extract/
         skill.yaml
         skill.py
@@ -57,17 +57,22 @@ schemas/
 workflows/
   lobster.maestroid.workflow.yaml    # target-state Lobster orchestration graph
 
-mappings/
+mappings/                            # target state: not in the repository yet
   owasp/
     masvs_map.v1.json
     maswe_map.v1.json
 
-models/
+models/                              # target state: not in the repository yet
   risk/
     scorer.v1.json
 ```
 
+The registry's `entrypoint` fields (`skills/<id>.py`) do not match this package layout; `scripts/validate_skill_packages.py` checks the package directories, `skill.yaml` id and version, and `skill.py`, not `entrypoint`.
+
 ## Registration Rules
+
+Target-state rules. `registry.yaml` declares `require_signature` and `require_sha256`, but no skill entry carries a digest or signature yet.
+
 - Skill IDs are immutable once published.
 - Every skill version must include SHA-256 digest and signature.
 - Registry is vendored in repository and loaded read-only.
